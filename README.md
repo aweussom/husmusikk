@@ -48,6 +48,12 @@ keeps the server off the open internet. **There is no login**: don't expose it p
      automatically. Playing on with the screen locked is not yet confirmed on a real iPhone.
    - **A browser at home** (a kiosk, a laptop): the LAN address from step 6 is enough.
 
+8. **Mail when YouTube walls** (optional): the first sign of a bot wall pauses the background for 24 h and mails
+   you through [Brevo](https://www.brevo.com)'s API. Put `HM_BREVO_KEY` (an *API* key, `xkeysib-…`), `HM_ALERT_TO` and
+   `HM_ALERT_FROM` (a sender verified in Brevo) in `/etc/husmusikk.env` (root-only, `chmod 600`; the unit reads it),
+   restart, and test:
+   `sudo bash -c 'set -a; . /etc/husmusikk.env; cd /home/pi/husmusikk && /home/pi/.deno/bin/deno task alert-test'`
+
 `deploy/deploy.sh` does 2, 4 and 5 over ssh from a development machine:
 
 ```sh
@@ -66,6 +72,7 @@ On the server: `journalctl -u husmusikk -f`, `systemctl restart husmusikk`.
 | `HM_PORT`, `HM_HOST` | `8796`, `127.0.0.1` | where it listens for the HTTPS proxy; keep it on localhost |
 | `HM_LAN_PORT` | `0` (off) | also plain HTTP on this port of every LAN address, e.g. `8444` to match the HTTPS port |
 | `HM_CRAWL_PER_DAY` | `0` (no cap) | a daily cap on background searches (the crawl and the walk), e.g. `1000` if your household uses YouTube from the same address; your own use isn't counted |
+| `HM_BREVO_KEY`, `HM_ALERT_TO`, `HM_ALERT_FROM` | (none) | mail on a YouTube wall (step 8); keep them in `/etc/husmusikk.env`, not here |
 | `HM_STATE` | `./state` | what it keeps: visitor identity, verified songs, checked playlists, covers, pages |
 
 ### Develop

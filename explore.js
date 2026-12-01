@@ -162,7 +162,7 @@ function saveBg() {
   try { Deno.writeTextFileSync(`${stateDir}/crawl.json`, JSON.stringify(bg)); } catch (e) { log(`crawl.json: ${e.message}`); }
 }
 export function setBudget(perDay) { bg.perDay = perDay > 0 ? perDay : 0; } // 0 = no daily cap
-/** a wall was seen: no background work for a day */
+/** a wall was seen: no background work for a day. True for the first sign (the one worth telling someone about). */
 export function wall(why) {
   loadBg();
   const first = Date.now() > bg.pausedUntil;
@@ -170,6 +170,7 @@ export function wall(why) {
   bg.why = why;
   saveBg();
   if (first) log(`WALL: ${why}. Background crawl and walk paused until ${new Date(bg.pausedUntil).toISOString()}`);
+  return first;
 }
 export const backgroundPaused = () => (loadBg(), Date.now() < bg.pausedUntil);
 export function bgState() {

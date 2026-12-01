@@ -6,6 +6,7 @@ import * as yt from "./yt.js";
 import * as m from "./music.js";
 import * as ex from "./explore.js";
 import * as match from "./match.js";
+import * as notify from "./notify.js";
 import { GENRES } from "./public/genres.js";
 
 const env = (k, d) => Deno.env.get(k) ?? d;
@@ -33,7 +34,18 @@ await Deno.mkdir(STATE, { recursive: true });
 yt.config.stateFile = `${STATE}/visitor.json`;
 ex.setStateDir(STATE);
 ex.setBudget(Number(env("HM_CRAWL_PER_DAY", "0"))); // 0: no daily cap (the owner, 2026-12-01: deal with it if it becomes a problem)
-yt.config.onWall = ex.wall; // the first sign of a wall stops the background for a day
+// the first sign of a wall stops the background for a day, and is mailed to the owner (notify.js, Brevo)
+yt.config.onWall = (why) => {
+  if (!ex.wall(why)) return;
+  notify.alert("YouTube bot wall", [
+    `YouTube said: ${why}.`,
+    "",
+    "The background crawl and walk are paused for 24 hours; listening still works as long as YouTube lets it.",
+    `Server health: ${JSON.stringify(ex.walkState())}`,
+    "",
+    "If it keeps happening: lower HM_CRAWL_PER_DAY (e.g. 1000) in the service, or wait it out.",
+  ].join("\n"), yt.config.log);
+};
 const log = yt.config.log;
 const started = Date.now();
 

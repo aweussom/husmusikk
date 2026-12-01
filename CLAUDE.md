@@ -16,6 +16,7 @@ Read `TODONT.md` before proposing anything structural.
 - **The crawl** (`main.js`): every genre page after start and nightly at 04; its playlists go to the walk, which is
   paced to one YouTube search a second in the background (`pace()` in `explore.js`).
 - `apple.js`: pure parsers for music.apple.com pages (`serialized-server-data`). `match.js`: the same-recording rule.
+- `notify.js`: mail to the owner via Brevo (`deno task alert-test`); does nothing unless configured.
 - `check.js`: the live check. Run it on the Pi after any change to `yt.js` or `music.js`.
 
 ## Invariants (each one measured, 2026-12-01, from radio-ai-9)
@@ -38,6 +39,8 @@ Read `TODONT.md` before proposing anything structural.
   optionally capped per day (`HM_CRAWL_PER_DAY`; off since the owner doesn't use YouTube himself, 2026-12-01); the first sign of a wall (429/503, `LOGIN_REQUIRED`) stops all
   background work for 24 h (`yt.config.onWall` → `explore.wall`, kept in `state/crawl.json`). Never retry past a wall
   or fetch new visitor identities for the background. `/api/health` shows today's count and any pause.
+  The first sign of a wall is also mailed (`notify.js`, Brevo's HTTP API; secrets only in `/etc/husmusikk.env` on the Pi,
+  root-only, never in the repo).
 - **Format per player**: AAC (MP4) for iPhone/iPad/Safari, Opus (WebM) for the rest; `?f=aac|opus` on `/stream/<id>`
   decides for anything else (the kitchen radio). One player answer serves both (`yt.stream`).
 
