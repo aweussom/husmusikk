@@ -592,7 +592,7 @@ function songSheet(s, from = "", mine = "") {
     ["radio", "Start radio", () => playRadio(s)],
     s.albumId && ["album", "Go to album", () => go(`#/album/${s.albumId}`)],
     s.artistId && ["person", "Go to artist", () => go(`#/artist/${s.artistId}`)],
-    [liked ? "heart" : "heartLine", liked ? "Remove from liked songs" : "Add to liked songs", () => { lib.toggleLike(s); markRows(s.id); if (cur()) paintNow(); }],
+    [liked ? "heart" : "heartLine", liked ? "Remove from liked songs" : "Add to liked songs", () => { lib.toggleLike(s); markRows(s.id); if (cur()) paintNow(); onDislikedPage(); }],
     [dis ? "thumbDown" : "thumbDownLine", dis ? "Remove dislike" : "Dislike", () => dislike(s), "bad"],
     mine && ["trash", "Remove from this playlist", () => { pl.remove(mine, s.id); route(); }],
   ].filter(Boolean));
@@ -600,10 +600,13 @@ function songSheet(s, from = "", mine = "") {
 // Thumbs down on the playing song skips it, but after 2.5 s: a second tap on 👎 (undo) or a tap on ♡ (which
 // clears the dislike) in that time keeps it playing. Skipping at once left no way to take a mis-tap back.
 let skipTimer = 0;
+/** the Disliked songs page shows the list as it is now (a song taken back leaves it) */
+const onDislikedPage = () => { if (location.hash === "#/disliked") route(); };
 function dislike(s) {
   const on = lib.toggleDislike(s);
   markRows(s.id);
   if (cur()) paintNow();
+  onDislikedPage();
   clearTimeout(skipTimer);
   if (on && cur()?.id === s.id) {
     toast("Disliked: skipping. Tap 👎 again or ♡ to keep it");
@@ -1118,7 +1121,7 @@ $("#p-repeat").onclick = () => {
   paintRepeat();
   toast({ off: "Repeat off", all: "Repeating the queue", one: "Repeating this song" }[P.repeat]);
 };
-$("#p-like").onclick = () => { if (cur()) { lib.toggleLike(cur()); paintNow(); } };
+$("#p-like").onclick = () => { if (cur()) { lib.toggleLike(cur()); paintNow(); onDislikedPage(); } };
 $("#p-artist").onclick = (e) => { e.preventDefault(); go(e.currentTarget.getAttribute("href")); };
 $("#p-queue").onclick = onSongTap;
 const seek = $("#p-seek");
