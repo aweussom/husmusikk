@@ -7,6 +7,16 @@
   one file in a hidden folder on the owner's own Drive, merged entry by entry with timestamps (newest wins, a
   removal keeps its stamp). Covers likes, dislikes, own playlists, saved lists. Needs the Tailscale address added
   as an Authorized JavaScript origin on the OAuth client, and the client id as a setting for others.
+- **Offline playlists** (planned 2026-12-01, on a train where every song went through Tailscale's Helsinki relay):
+  a "Download" button on a saved list and on Liked songs (never automatic from a like: hundreds of MB over mobile
+  data). The page fetches the songs one at a time into Cache Storage; a service worker answers `/stream/<id>`
+  from it, including Range requests (Safari asks for audio in ranges; seeking breaks without them). Then: storage
+  used shown, "Remove download", and a downloaded list follows Apple's changes when online (new songs fetched,
+  dropped ones removed). Constraints: service workers need HTTPS, so only on the Tailscale address (not the LAN
+  `http://` one); on iPhone only as a Home Screen app (Safari may evict a plain site's storage after weeks
+  unused); Safari doesn't say Wi-Fi vs mobile, so the listener starts it. Size: AAC ~128 kbps ≈ 4 MB a song,
+  ~400 MB for a 100-song list. Pair with the Pi's disk cache (below) so phone, Mac and kitchen don't each ask
+  YouTube, and pace the Pi's fetches. Same HTTPS + Home Screen ground as the Drive sync.
 - **Docker, for others (and future-me)**: a `Dockerfile` on `denoland/deno` (arm64 exists, so the Pi works) with
   the narrow `--allow-*` flags in `CMD`, and a `compose.yaml` with `state/` as a volume and the secrets as
   `env_file`. The radio-ai-9 install stays on systemd. Snags: the LAN listener reads the host's network cards
