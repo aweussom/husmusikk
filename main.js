@@ -98,6 +98,13 @@ const api = {
     const browseId = /^(OLAK|PL|RD)/.test(id) ? "VL" + id : id;
     return cached(`album:${id}`, 6 * 60 * MIN, async () => m.collection(await yt.call("browse", { browseId }, { music: true }), id));
   },
+  /** an artist's "All songs" list (?id=VL…/OLAK…), one version of each song (match.oneEach), popularity order */
+  async popular(q) {
+    const id = q.get("id") || "";
+    if (!/^(VL|OLAK|PL)[\w-]{8,80}$/.test(id)) throw new yt.YtError("bad id", 400);
+    const list = await api.album(q);
+    return match.oneEach(list.songs);
+  },
   artist(q) {
     const id = q.get("id") || "";
     if (!/^UC[\w-]{22}$/.test(id)) throw new yt.YtError("bad id", 400);

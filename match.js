@@ -51,5 +51,29 @@ export function sameArtist(a, b) {
 /** the title names another version (live, remix, acoustic, karaoke…) */
 export const isVersion = (title) => versions(title).size > 0;
 
+/**
+ * One version of each song, from a list in popularity order (an artist's "All songs"). A live recording is dropped
+ * when the same song is there as a studio recording, and the studio one is kept even when the live one is more
+ * popular; a live recording that's the only version stays. Remix, acoustic, instrumental… are other songs and stay.
+ * The kept song takes the place of the song's first (most popular) appearance.
+ */
+export function oneEach(songs) {
+  // "Live" after the title without brackets: "Tennessee Whiskey Live", "Song Live at Red Rocks" (not "Live Forever",
+  // not "I Live My Life")
+  const liveTail = /\s+live(\s+(at|from|in|on)\s.*)?$/i;
+  const key = (t) => {
+    const bare = String(t || "").replace(liveTail, "");
+    return `${norm(bare)}|${[...versions(t)].filter((w) => w !== "live").sort().join(",")}`;
+  };
+  const isLive = (t) => versions(t).has("live") || liveTail.test(String(t || ""));
+  const groups = new Map(); // key -> the songs, in order
+  for (const s of songs || []) {
+    const k = key(s.title);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(s);
+  }
+  return [...groups.values()].map((g) => g.find((s) => !isLive(s.title)) || g[0]);
+}
+
 /** a key for remembering a lookup */
 export const key = (t) => `${norm(t.artist)}|${norm(t.title)}|${Math.round((t.len || 0) / 5)}`;

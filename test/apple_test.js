@@ -59,3 +59,20 @@ test("rows without an artist that would match are the ones to ask about", () => 
   assert.equal(u.length, 1);
   assert.equal(u[0].len, 195);
 });
+
+test("one version each: live dropped when a studio version is there, other versions kept", () => {
+  const s = (id, title) => ({ id, title });
+  const got = M.oneEach([
+    s("1", "Tennessee Whiskey"),
+    s("2", "Think I'm In Love With You (Live From The 59th ACM Awards)"), // more popular than the studio one
+    s("3", "Starting Over"),
+    s("4", "Think I'm In Love With You"),
+    s("5", "Tennessee Whiskey Live"),
+    s("6", "Starting Over (Remix)"),
+    s("7", "Live Forever"),
+    s("8", "Midnight Train (Live)"), // the only version
+    s("9", "Starting Over - Live at Red Rocks"),
+    s("10", "I Live My Life"),
+  ]).map((x) => x.id);
+  assert.deepEqual(got, ["1", "4", "3", "6", "7", "8", "10"]);
+});

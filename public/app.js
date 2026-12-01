@@ -691,11 +691,10 @@ const pages = {
     const showMore = async (btn) => {
       if (!all) {
         btn.textContent = "Loading…";
-        const r = await api("album", { id: a.allSongsId }).catch(() => ({ songs: [] }));
+        // one version of each song, studio before live: the server decides (match.js oneEach)
+        const r = await api("popular", { id: a.allSongsId }).catch(() => []);
         if (seq !== routeSeq) return;
-        const base = (t) => t.toLowerCase().replace(/\(.*?\)|\[.*?\]/g, "").replace(/\s[-–]\s.*$/, "").trim();
-        const seen = new Set();
-        popular = [...a.songs, ...r.songs].filter((s) => !seen.has(base(s.title)) && seen.add(base(s.title)));
+        if (r.length) popular = r;
         all = true;
       }
       shown = STEPS.find((n) => n > shown) || popular.length;
