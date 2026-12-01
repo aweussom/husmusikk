@@ -31,6 +31,13 @@
   entry, or the kitchen radio and phones on Wi-Fi can't reach it); copy `state/` over from radio-ai-9 (found,
   checked lists, covers) so the new one doesn't search everything again; then radio-ai-9's Husmusikk off. The
   LAN listener isn't used in Docker (everything signs in, the kitchen radio too: the owner's choice).
+  **Done 2026-12-01:** 9c98 = Pi 4, 8 GB, 128 GB card, Debian 13 trixie 64-bit, fresh; passwordless sudo; Docker
+  29.10 (official script), `pi` in the docker group, `/etc/docker/daemon.json` log-driver journald (journald is
+  volatile on Pi OS: no container logs on the card); swap zram only (`/etc/rpi/swap.conf.d/50-zram-only.conf`, as
+  on the radio Pis); `/` noatime and `/tmp` tmpfs were already there. Repo cloned to `~/husmusikk`, radio-ai-9's
+  `state/` copied as a checked snapshot (818 JSON files; a plain tar of the live dir tore found.json). Running as
+  a LAN-only test: `http://172.16.172.2:8080`, `HM_CRAWL=off`, sign-in off. Tailscale not installed yet (the owner
+  runs `tailscale up`).
 - **Search, next steps**: the Pi's own index (`search.js`, from tabtabtab) is live and merged with YouTube Music's.
   Suggestions while typing come from it too (`localSuggest`). Still open: artist pictures in the index,
   more aliases as gaps show up (`ALIASES` in `search.js`), and Apple's own search for artists/playlists the crawl
