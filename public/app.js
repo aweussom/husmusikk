@@ -282,7 +282,7 @@ document.addEventListener("visibilitychange", () => {
 let myVersion = "", newVersion = false;
 async function checkVersion() {
   try {
-    const { version } = await api("version");
+    const { version } = await api("version", { have: myVersion || "new" });
     if (!myVersion) myVersion = version;
     else if (version && version !== myVersion) newVersion = true;
   } catch { /* the Pi is out of reach; try later */ }
@@ -836,7 +836,8 @@ const pages = {
         ${saved.map(row).join("")}</div>
       ${!saved.length ? `<p class="note">Save a playlist or album with ⊕ and it stays here.</p>` : ""}
       ${places.length ? `<h2 class="sec">Artists you've visited</h2><div class="rows">${places.map(row).join("")}</div>` : ""}
-      <p class="note">Husmusikk is free software (AGPL-3.0): <a href="https://github.com/aweussom/husmusikk" target="_blank" rel="noopener">source code</a>.</p>`;
+      <p class="note">Husmusikk is free software (AGPL-3.0): <a href="https://github.com/aweussom/husmusikk" target="_blank" rel="noopener">source code</a>.
+      <span id="build">${myVersion ? `Build ${esc(myVersion)}.` : ""}</span></p>`;
     view.onclick = (e) => {
       if (e.target.closest('[data-act="new"]')) nameSheet("New playlist", freeName(""), (name) => go(`#/mine/${pl.create(name).id}`));
       else onTap(e);

@@ -180,7 +180,7 @@ const api = {
     return { version: VERSION };
   },
   health() {
-    return { ok: true, version: VERSION, up: Math.round((Date.now() - started) / 1000), cached: cache.size, walk: ex.walkState(), hl: yt.config.hl, gl: yt.config.gl };
+    return { ok: true, version: VERSION, clients: clientList(), up: Math.round((Date.now() - started) / 1000), cached: cache.size, walk: ex.walkState(), hl: yt.config.hl, gl: yt.config.gl };
   },
 };
 
@@ -289,7 +289,30 @@ async function file(req, path) {
 }
 
 // ---------------------------------------------------------------- routing
-async function handle(req) {
+// The pages out there and the build each one runs: /api/version?have=<build> comes from every open page every
+// 5 minutes and when it comes to the front. A client is the address it came from (Tailscale's own, or the LAN's)
+// plus a short name for the device; a new client or a new build for one is logged once.
+const clients = new Map(); // "who" -> { version, seen, first }
+function device(ua = "") {
+  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android"
+    : /Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "?";
+  const app = /CriOS|Chrome\//.test(ua) ? "Chrome" : /Firefox|FxiOS/.test(ua) ? "Firefox" : /Safari/.test(ua) ? "Safari" : "?";
+  return `${os} ${app}`;
+}
+function sawClient(req, info, have) {
+  if (!have) return;
+  if (have === "new") have = VERSION; // a page just loaded: it gets this build
+  const fwd = req.headers.get("x-forwarded-for")?.split(",")[0].trim();
+  const from = fwd || info?.remoteAddr?.hostname || "?";
+  const who = `${from} ${device(req.headers.get("user-agent") || "")}`;
+  const c = clients.get(who);
+  if (!c || c.version !== have) log(`client ${who} runs ${have}${have === VERSION ? "" : ` (Pi: ${VERSION})`}`);
+  clients.set(who, { version: have, seen: Date.now(), first: c?.first || Date.now() });
+}
+const clientList = () => [...clients].filter(([, c]) => Date.now() - c.seen < 24 * 3600e3)
+  .map(([who, c]) => ({ who, version: c.version, current: c.version === VERSION, seenMinAgo: Math.round((Date.now() - c.seen) / 60e3) }));
+
+async function handle(req, info) {
   const u = new URL(req.url);
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("no", { status: 405 });
   try {
@@ -298,6 +321,7 @@ async function handle(req) {
     const am = /^\/api\/(\w+)$/.exec(u.pathname);
     if (am) {
       if (!Object.hasOwn(api, am[1])) return json({ error: "unknown" }, 404);
+      if (am[1] === "version") sawClient(req, info, u.searchParams.get("have") || "");
       return json(await api[am[1]](u.searchParams));
     }
     if (/^\/(stream|api)\//.test(u.pathname)) return json({ error: "not found" }, 404);
