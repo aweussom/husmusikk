@@ -324,16 +324,22 @@ function position() {
   if (!ms?.setPositionState || !isFinite(audio.duration)) return;
   try { ms.setPositionState({ duration: audio.duration, position: Math.min(audio.currentTime, audio.duration), playbackRate: audio.playbackRate }); } catch { /* */ }
 }
-if (ms) {
+// iOS shows ±10 s on the lock screen instead of previous/next track unless the seek actions are cleared
+// explicitly (leaving them unset is not enough, seen on an iPhone 2026-12-01), and it can forget the handlers
+// when the source changes, so they are set again whenever a song starts. The scrubber (seekto) still seeks.
+function mediaButtons() {
+  if (!ms) return;
   const on = (a, f) => { try { ms.setActionHandler(a, f); } catch { /* unsupported */ } };
+  on("seekbackward", null);
+  on("seekforward", null);
   on("play", () => toggle());
   on("pause", () => stop());
   on("nexttrack", () => next());
   on("previoustrack", () => prev());
   on("seekto", (d) => { audio.currentTime = d.seekTime; position(); });
-  // no seekbackward/seekforward: with them iOS shows ±10 s on the lock screen instead of previous/next track
-  // (measured on an iPhone 2026-12-01); the scrubber (seekto) still seeks.
 }
+mediaButtons();
+audio.addEventListener("playing", mediaButtons);
 
 // ---------------------------------------------------------------- painting the player
 function paintNow() {
