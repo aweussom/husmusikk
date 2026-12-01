@@ -1,18 +1,19 @@
 # Husmusikk
 
 Music for the house, from a small computer at home: a Deno server (plain JavaScript, no dependencies, ~2,500
-lines) and a web app you install on an Android phone.
+lines) and a web app for Android and iPhone, and for any browser at home (a kitchen radio that is a Pi with a
+touch screen, a laptop).
 
 - **Apple Music's editorial side**: charts (Top 100 Norway, Global, …), editorial playlists, genres and moods, and
   Apple's **Sing** lists, played from **YouTube Music**. Every song is checked to be the same recording on
   YouTube Music before it's shown; what can't be verified is left out, and the page says how many.
 - **Radio that stays on topic**: a station is built from Apple's *similar artists* for the song's artist and their
   top songs (official audio, no live versions), not from YouTube's radio.
-- Search, albums, artists, a queue, liked and disliked songs, your own playlists, lock-screen and headset
-  controls, playback that keeps going with the screen off.
+- Search with suggestions while typing, albums, artists, a queue, liked and disliked songs, your own playlists,
+  lock-screen and headset controls. Several devices can play different things at the same time.
 
-The phone only talks to your server. The server asks YouTube Music and Apple Music the way their own web pages
-and apps do and passes the audio through, so they see your home address, never the phone's. No Google or Apple
+Your devices only talk to your server. The server asks YouTube Music and Apple Music the way their own web pages
+and apps do and passes the audio through, so they see your home address, never your phone's. No Google or Apple
 account, no ads.
 
 The YouTube engine (visitor identity, the player-client chain, stream lookup) is ported from
@@ -41,8 +42,11 @@ keeps the server off the open internet. **There is no login**: don't expose it p
 6. **On the home network** (optional): `HM_LAN_PORT=8444` also serves plain HTTP on the LAN, handy for players
    that only take a URL. An installable app, its service worker and lock-screen controls need HTTPS, so phones
    should use the Tailscale address.
-7. **On the phone**: the Tailscale app, signed in to the same tailnet, with **Use Tailscale DNS** on. Open the
-   address in Chrome → menu → **Add to Home screen** → **Install**.
+7. **On the phones**: the Tailscale app, signed in to the same tailnet, with **Use Tailscale DNS** on. Then:
+   - **Android**: open the address in Chrome → menu → **Add to Home screen** → **Install**.
+   - **iPhone**: open the address in Safari → Share → **Add to Home Screen**. iPhones get AAC instead of Opus,
+     automatically. Playing on with the screen locked is not yet confirmed on a real iPhone.
+   - **A browser at home** (a kiosk, a laptop): the LAN address from step 6 is enough.
 
 `deploy/deploy.sh` does 2, 4 and 5 over ssh from a development machine:
 
@@ -84,7 +88,8 @@ dropped, and why; `TODO.md` what's next.
 - In the player: ⊕ add to a playlist (✓ when it's on one already; the suggested name is the list you're playing
   from), 👎 dislike (skipped, never played again), ♡ like.
 - `⋯` on any song: add to playlist, play next, add to queue, start radio, go to album/artist, like, dislike.
-- Likes, dislikes, playlists and history are kept on the phone (localStorage).
+- Likes, dislikes, playlists and history are kept in each browser (localStorage), so each device has its own
+  library for now; syncing them through your own Google Drive is planned (`TODO.md`).
 
 ## API
 

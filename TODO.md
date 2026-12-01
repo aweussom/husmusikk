@@ -1,5 +1,12 @@
 # TODO
 
+- **Build the search index in a Web Worker**: a rebuild runs on the main thread and blocks everything, streams
+  included (1.9 s at 21,766 entries on the Pi, 2026-12-01; the full crawl will make it 10 s or more). Keep answering
+  from the old index while the new one is built, then swap.
+- **Sync the library across devices** the way TommyTube does: Google sign-in in the page (scope `drive.appdata`),
+  one file in a hidden folder on the owner's own Drive, merged entry by entry with timestamps (newest wins, a
+  removal keeps its stamp). Covers likes, dislikes, own playlists, saved lists. Needs the Tailscale address added
+  as an Authorized JavaScript origin on the OAuth client, and the client id as a setting for others.
 - **Search, next steps**: the Pi's own index (`search.js`, from tabtabtab) is live and merged with YouTube Music's.
   Suggestions while typing come from it too (`localSuggest`). Still open: artist pictures in the index,
   more aliases as gaps show up (`ALIASES` in `search.js`), and Apple's own search for artists/playlists the crawl
@@ -25,7 +32,6 @@
   `djV11Xbc914`), so they play the video's sound (intros, endings). YouTube Music swaps in the song's own
   recording (ATV); find where its `next` answer names the counterpart and use that.
 - **Lyrics** from LRCLIB (TubeHaus `music_lyrics` + the page's synced view), ported when wanted.
-- **Library on the Pi** instead of only on the phone (likes, recent), so a second phone or a reinstall keeps it.
 - **Long playlists**: only the first page (~100) of a playlist is read; continuations not followed.
 - **Disk cache for liked songs** on the Pi: a song played often fetched once (and works when YouTube walls).
 - **SABR fallback** only if the side-door clients (VISIONOS, IOS_PRODUCER, ANDROID_VR) all close. TubeHaus'
