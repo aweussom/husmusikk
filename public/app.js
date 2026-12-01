@@ -271,7 +271,30 @@ function toggle() {
 }
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && P.wanted && audio.paused && !audio.ended && cur()) audio.play().catch(() => {});
+  checkVersion();
 });
+
+// A new deploy reaches open pages (Home Screen apps and the kitchen radio keep theirs open for days): the page
+// remembers the build it started with and reloads when the Pi's differs. Never mid-song: a reloaded page may not
+// start sound by itself on iOS, so while music plays it waits for a pause. The queue and position are kept in
+// storage, so after the reload play carries on from the same spot.
+let myVersion = "", newVersion = false;
+async function checkVersion() {
+  try {
+    const { version } = await api("version");
+    if (!myVersion) myVersion = version;
+    else if (version && version !== myVersion) newVersion = true;
+  } catch { /* the Pi is out of reach; try later */ }
+  reloadIfIdle();
+}
+function reloadIfIdle() {
+  if (!newVersion || P.wanted) return; // P.wanted: the listener wants music, even if the system paused it
+  store.set("pos", audio.currentTime || P.resumeAt || 0);
+  location.reload();
+}
+checkVersion();
+setInterval(checkVersion, 5 * 60e3);
+audio.addEventListener("pause", reloadIfIdle);
 function jump(i) { P.i = i; load(true); }
 function playNextUp(s) { P.queue.splice(P.i + 1, 0, slim(s)); saveQueue(); paintQueue(); prepareNext(); toast("Plays next"); }
 function addToQueue(s) { P.queue.push(slim(s)); saveQueue(); paintQueue(); toast("Added to the queue"); }

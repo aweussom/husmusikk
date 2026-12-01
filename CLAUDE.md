@@ -8,7 +8,10 @@ Read `TODONT.md` before proposing anything structural.
 - `music.js`: pure parsers, WEB_REMIX JSON to `{song}` / `{card}` objects. No network, no Deno: tested under
   Deno and Node against `test/fixtures/` (real answers, trimmed, saved 2026-12-01 from Norway).
 - `main.js`: `Deno.serve`. JSON API with a TTL cache (stale served if YouTube fails), `/stream/<id>` proxy, static `public/`.
-- `public/`: the page. Vanilla JS, hash routes, no build step.
+- `public/`: the page. Vanilla JS, hash routes, no build step. Open pages reload themselves after a deploy:
+  `deploy.sh` writes `version.txt` (`git describe --always --dirty`, plus a timestamp when dirty; gitignored),
+  `/api/version` answers it, `checkVersion` in `app.js` reloads when it changed and the listener isn't playing.
+  Commit before deploying so the version names a real commit.
 - `explore.js`: content to browse: home, genre pages (`public/genres.js` is the map), Apple Music playlists made
   playable (each song verified with `match.js`), kept in `state/lists/`, walked in the background, playlist covers.
 - `search.js`: the Pi's own search index (pure, from tabtabtab: folding, aliases, IDF, prefix, edit distance);

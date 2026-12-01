@@ -28,6 +28,9 @@ function lanAddresses() {
 }
 const STATE = env("HM_STATE", "./state");
 const PUBLIC = new URL("./public/", import.meta.url);
+// which build this is: deploy.sh writes the commit (git describe --always --dirty, plus the time when dirty);
+// the page compares it with the one it started with and reloads itself when it changed (app.js, checkVersion)
+const VERSION = (await Deno.readTextFile(new URL("./version.txt", import.meta.url)).catch(() => "dev")).trim();
 yt.config.hl = env("HM_HL", "en");
 yt.config.gl = env("HM_GL", "NO");
 await Deno.mkdir(STATE, { recursive: true });
@@ -173,8 +176,11 @@ const api = {
     const s = await yt.stream(v);
     return { ok: true, len: s.len, client: s.client };
   },
+  version() {
+    return { version: VERSION };
+  },
   health() {
-    return { ok: true, up: Math.round((Date.now() - started) / 1000), cached: cache.size, walk: ex.walkState(), hl: yt.config.hl, gl: yt.config.gl };
+    return { ok: true, version: VERSION, up: Math.round((Date.now() - started) / 1000), cached: cache.size, walk: ex.walkState(), hl: yt.config.hl, gl: yt.config.gl };
   },
 };
 
