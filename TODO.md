@@ -7,6 +7,11 @@
   normal-sized library made for this kind of app, that Claude knows well: use it". A rewrite of `app.js` (~1000
   lines) view by view, keeping the player, offline (`off`) and storage code as plain modules.
 
+- **Search index: update it instead of rebuilding it** (measured 2026-12-01 on 9c98, a Pi 4: MiniSearch builds
+  52,606 entries in 6.1 s, during which the server answers nothing; the home-made index took ~2.3 s for 33k).
+  MiniSearch adds and discards single documents (`add`, `discard`, `replace`): key docs by `doc.key` and feed
+  it the new songs and lists as they're verified, so the full build happens once at start. Then, if the start
+  itself is too long, the build in a Worker (below).
 - **Build the search index in a Web Worker**: a rebuild runs on the main thread and blocks everything, streams
   included (1.9 s at 21,766 entries on the Pi, 2026-12-01; the full crawl will make it 10 s or more). Keep answering
   from the old index while the new one is built, then swap.

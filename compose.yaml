@@ -44,6 +44,8 @@ services:
       - ./allowed-emails.txt:/etc/oauth2-proxy/allowed-emails.txt:ro
 
   husmusikk:
+    # as the host's user, so ./state (owned by it) is writable; 1000 is the first user on a Pi / most Linux
+    user: "${HM_UID:-1000}:${HM_GID:-1000}"
     build:
       context: .
       args:
