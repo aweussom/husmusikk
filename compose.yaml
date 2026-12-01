@@ -17,6 +17,8 @@ services:
     ports:
       - "${TT_HTTP_BIND:-80}:80"
       - "${TT_HTTPS_BIND:-443}:443"
+      # the public port on this machine too (e.g. 8443), for a home network whose DNS points the name straight here
+      - "${TT_HTTPS_LAN_BIND:-127.0.0.1:8443}:443"
     environment:
       TT_SITE: ${TT_SITE:?set TT_SITE in .env}
       TT_ACME_DNS: ${TT_ACME_DNS:-}
