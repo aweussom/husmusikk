@@ -672,14 +672,40 @@ const pages = {
       <p class="sub">${esc(a.audience)}</p>
       <div class="acts">
         ${a.shuffleId ? `<button class="icon-btn" data-act="shuffle" aria-label="Shuffle">${icon("shuffle")}</button>` : ""}<span class="grow"></span>
-        ${a.radioId ? `<button class="play-big" data-act="radio" aria-label="Play radio">${icon("play")}</button>` : ""}</div>
+        <button class="play-big" data-act="radio" aria-label="Play radio">${icon("play")}</button></div>
       ${a.songs.length ? `<h2 class="sec">Popular ${a.allSongsId ? `<a href="#/album/${esc(a.allSongsId)}">All songs</a>` : ""}</h2>
-        ${songList(a.songs, { from: `${a.name}: popular`, numbered: true })}` : ""}
+        <div id="popular"></div>` : ""}
       ${a.shelves.map(shelfHtml).join("")}
       ${a.about ? `<h2 class="sec">About</h2><p class="about">${esc(a.about)}</p>` : ""}`;
+    // Popular: 5, then 20, 50, all from the artist's "All songs" list (sorted by popularity, one version per title)
+    let popular = a.songs, shown = 5, all = !a.allSongsId;
+    const STEPS = [5, 20, 50];
+    const paintPopular = () => {
+      const box = $("#popular");
+      if (!box) return;
+      const more = !all || shown < popular.length;
+      box.innerHTML = songList(popular.slice(0, shown), { from: `${a.name}: popular`, numbered: true })
+        + (more ? `<button class="more-btn" data-act="more">Show more</button>` : shown > 5 ? `<button class="more-btn" data-act="less">Show less</button>` : "");
+    };
+    paintPopular();
+    const showMore = async (btn) => {
+      if (!all) {
+        btn.textContent = "Loading…";
+        const r = await api("album", { id: a.allSongsId }).catch(() => ({ songs: [] }));
+        if (seq !== routeSeq) return;
+        const base = (t) => t.toLowerCase().replace(/\(.*?\)|\[.*?\]/g, "").replace(/\s[-–]\s.*$/, "").trim();
+        const seen = new Set();
+        popular = [...a.songs, ...r.songs].filter((s) => !seen.has(base(s.title)) && seen.add(base(s.title)));
+        all = true;
+      }
+      shown = STEPS.find((n) => n > shown) || popular.length;
+      paintPopular();
+    };
     view.onclick = (e) => {
       const act = e.target.closest("[data-act]")?.dataset.act;
-      if (act === "radio") playArtistRadio(a.name, a.radioId);
+      if (act === "more") showMore(e.target.closest("button"));
+      else if (act === "less") { shown = 5; paintPopular(); $("#popular").scrollIntoView({ block: "start", behavior: "smooth" }); }
+      else if (act === "radio") playArtistRadio(a.name, a.radioId);
       else if (act === "shuffle") playStation(a.shuffleId, `${a.name}: shuffle`);
       else if (e.target.closest(".about")) e.target.closest(".about").classList.toggle("open");
       else onTap(e);
