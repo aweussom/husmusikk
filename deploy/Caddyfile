@@ -10,6 +10,9 @@
 # 443 here (TT_PUBLIC_URL with that port); Caddy matches the name whatever the port.
 {
 	{$TT_ACME_DNS}
+	# RSA, not Caddy's default ECDSA: Let's Encrypt's ECDSA chain (YE2 → Root YE → ISRG Root X2 → X1) wasn't trusted
+	# by a Samsung tablet (red cross, no app install); the RSA chain ends at ISRG Root X1, trusted since Android 7.1.1
+	key_type rsa2048
 }
 
 {$TT_SITE} {
