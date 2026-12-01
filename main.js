@@ -32,6 +32,8 @@ yt.config.gl = env("HM_GL", "NO");
 await Deno.mkdir(STATE, { recursive: true });
 yt.config.stateFile = `${STATE}/visitor.json`;
 ex.setStateDir(STATE);
+ex.setBudget(Number(env("HM_CRAWL_PER_DAY", "1000")));
+yt.config.onWall = ex.wall; // the first sign of a wall stops the background for a day
 const log = yt.config.log;
 const started = Date.now();
 
@@ -294,9 +296,11 @@ async function handle(req) {
 // read and its playlists queued for the walk, behind anything someone opened. The walk is paced (explore.js), so a
 // full crawl takes days to verify; the playlists' names are searchable at once. After start, then nightly at 04.
 async function crawl() {
+  if (ex.backgroundPaused()) return log(`crawl skipped: ${JSON.stringify(ex.walkState())}`);
   const t0 = Date.now();
   let n = 0;
   for (const id of Object.keys(GENRES)) {
+    if (ex.backgroundPaused()) break; // a wall seen along the way
     try {
       ex.dress(await cached(`genre:${id}`, 6 * 60 * MIN, () => ex.genre(id)), false);
       n++;

@@ -1,6 +1,6 @@
 {
   "tasks": {
-    "start": "deno run --allow-net --allow-env=HM_PORT,HM_HOST,HM_LAN_PORT,HM_STATE,HM_HL,HM_GL --allow-sys=networkInterfaces --allow-read=. --allow-write=./state main.js",
+    "start": "deno run --allow-net --allow-env=HM_PORT,HM_HOST,HM_LAN_PORT,HM_STATE,HM_HL,HM_GL,HM_CRAWL_PER_DAY --allow-sys=networkInterfaces --allow-read=. --allow-write=./state main.js",
     "check": "deno run --allow-net --allow-env=HM_GL check.js",
     "test": "deno test --allow-read=. test/"
   },

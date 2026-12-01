@@ -32,6 +32,8 @@ export const config = {
   gl: "NO",
   stateFile: "", // where the visitor identity is kept between restarts ("" = memory only)
   log: (...a) => console.log(new Date().toISOString(), ...a),
+  /** told about every sign of a wall (429/503 from InnerTube, LOGIN_REQUIRED on a player): the background stops */
+  onWall: (_why) => {},
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -106,6 +108,7 @@ export async function call(endpoint, body, { music = false, client, cid = 1, ua 
       if (attempt < 1) continue;
       throw new YtError(`No connection to YouTube (${e.name})`, 502);
     }
+    if (r.status === 429 || r.status === 503) config.onWall(`${endpoint} answered ${r.status}`);
     if ((r.status === 429 || r.status === 503) && attempt < 2) {
       await r.body?.cancel();
       await sleep(attempt === 0 ? 1000 + Math.random() * 1000 : 3000 + Math.random() * 3000);
@@ -142,7 +145,7 @@ async function askPlayers(vid) {
       }
       if (playable(d)) return { d, client: client.clientName, ua };
       if (!walled(d)) { allWalled = false; if (!firstRefusal || walled(firstRefusal)) firstRefusal = d; }
-      else firstRefusal ||= d;
+      else { firstRefusal ||= d; config.onWall(`${client.clientName} player: LOGIN_REQUIRED`); }
     }
     if (!allWalled || attempt > 0 || !(await reroll())) break;
   }

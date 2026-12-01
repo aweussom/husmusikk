@@ -145,11 +145,51 @@ async function slot(fn) {
 
 // Lookups for the background walk are paced: at most one YouTube search a second, so a crawl that runs for days
 // looks like one slow listener. A playlist someone opens while it's being walked drops the pace (job.bg = false).
+//
+// The home address is shared with the household's ordinary YouTube, so the background is also capped per day
+// (bg.perDay searches), and the first sign of a wall (yt.config.onWall: a 429/503, a LOGIN_REQUIRED) stops it for
+// 24 hours. No retrying past a wall and no new identities for the background: from one address that's the very
+// pattern that gets an address walled. Kept in state/crawl.json across restarts.
 let nextAt = 0;
+const bg = { day: "", n: 0, perDay: 1000, pausedUntil: 0, why: "" };
+const today = () => new Date().toISOString().slice(0, 10);
+function loadBg() {
+  if (bg.day) return;
+  try { Object.assign(bg, JSON.parse(Deno.readTextFileSync(`${stateDir}/crawl.json`)), { perDay: bg.perDay }); } catch { /* first run */ }
+  if (bg.day !== today()) Object.assign(bg, { day: today(), n: 0 });
+}
+function saveBg() {
+  try { Deno.writeTextFileSync(`${stateDir}/crawl.json`, JSON.stringify(bg)); } catch (e) { log(`crawl.json: ${e.message}`); }
+}
+export function setBudget(perDay) { if (perDay > 0) bg.perDay = perDay; }
+/** a wall was seen: no background work for a day */
+export function wall(why) {
+  loadBg();
+  const first = Date.now() > bg.pausedUntil;
+  bg.pausedUntil = Date.now() + 24 * HOUR;
+  bg.why = why;
+  saveBg();
+  if (first) log(`WALL: ${why}. Background crawl and walk paused until ${new Date(bg.pausedUntil).toISOString()}`);
+}
+export const backgroundPaused = () => (loadBg(), Date.now() < bg.pausedUntil);
+export function bgState() {
+  loadBg();
+  return { today: bg.n, perDay: bg.perDay, ...(Date.now() < bg.pausedUntil ? { pausedUntil: new Date(bg.pausedUntil).toISOString(), why: bg.why } : {}) };
+}
+
 async function pace(job) {
   while (job?.bg) {
+    loadBg();
     const now = Date.now();
-    if (now >= nextAt) { nextAt = now + 1000; return; }
+    if (bg.day !== today()) Object.assign(bg, { day: today(), n: 0 });
+    if (now < bg.pausedUntil || bg.n >= bg.perDay) { await new Promise((r) => setTimeout(r, 60e3)); continue; }
+    if (now >= nextAt) {
+      nextAt = now + 1000;
+      bg.n++;
+      if (bg.n % 50 === 0 || bg.n === bg.perDay) saveBg();
+      if (bg.n === bg.perDay) log(`background: today's ${bg.perDay} searches used; the walk waits for tomorrow`);
+      return;
+    }
     await new Promise((r) => setTimeout(r, Math.min(250, nextAt - now)));
   }
 }
@@ -291,7 +331,7 @@ function want(id, first = true) {
   first ? walkQueue.unshift(id) : walkQueue.push(id);
   if (!walking) walk();
 }
-export const walkState = () => ({ queued: walkQueue.length, walking });
+export const walkState = () => ({ queued: walkQueue.length, walking, ...bgState() });
 async function walk() {
   walking = true;
   let n = 0;

@@ -73,3 +73,21 @@ word now matches only itself (and its aliases); an unknown one ("molde", half-ty
 **Verdict:** only when YouTube Music's search came back empty.
 **Why not:** the index only knows what the Pi has seen; "kjartan pata" became "kjartan papa". YouTube Music does
 its own spelling correction over everything.
+
+## Crawling from the other computers at home, then merging
+
+**Proposed** (2026-12-01): run the walk on the workstation and other Tailscale machines too, and merge their
+`found.json` into the Pi's.
+**Verdict:** no.
+**Why not:** every computer at home leaves through the same public address (the router's NAT), so to YouTube it's
+the same address, only busier. That address is shared with the household's ordinary YouTube, and a wall would land
+on everyone's. Cloud machines are worse (datacenter addresses are walled first); machines on someone else's network
+put the risk on them. The merge itself would be trivial (a union of lookups); the address is the problem.
+
+## Unlimited background crawling at a polite pace
+
+**Tried:** one YouTube search a second, around the clock, until all 2,311 crawled playlists were verified (~38 h).
+**Verdict:** capped at 1,000 searches a day, and stopped for 24 h at the first sign of a wall.
+**Why not:** a review pointed out that sustained 24/7 volume from a residential address is the pattern bot checks
+look for, and the address is the household's [INFERRED: not measured; no wall seen in the first day's logs]. The
+full crawl now takes weeks instead of a day and a half. Nothing the listener does is capped.
