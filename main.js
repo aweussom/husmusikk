@@ -32,7 +32,7 @@ yt.config.gl = env("HM_GL", "NO");
 await Deno.mkdir(STATE, { recursive: true });
 yt.config.stateFile = `${STATE}/visitor.json`;
 ex.setStateDir(STATE);
-ex.setBudget(Number(env("HM_CRAWL_PER_DAY", "1000")));
+ex.setBudget(Number(env("HM_CRAWL_PER_DAY", "0"))); // 0: no daily cap (the owner, 2026-12-01: deal with it if it becomes a problem)
 yt.config.onWall = ex.wall; // the first sign of a wall stops the background for a day
 const log = yt.config.log;
 const started = Date.now();

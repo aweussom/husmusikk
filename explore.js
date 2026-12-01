@@ -161,7 +161,7 @@ function loadBg() {
 function saveBg() {
   try { Deno.writeTextFileSync(`${stateDir}/crawl.json`, JSON.stringify(bg)); } catch (e) { log(`crawl.json: ${e.message}`); }
 }
-export function setBudget(perDay) { if (perDay > 0) bg.perDay = perDay; }
+export function setBudget(perDay) { bg.perDay = perDay > 0 ? perDay : 0; } // 0 = no daily cap
 /** a wall was seen: no background work for a day */
 export function wall(why) {
   loadBg();
@@ -182,11 +182,11 @@ async function pace(job) {
     loadBg();
     const now = Date.now();
     if (bg.day !== today()) Object.assign(bg, { day: today(), n: 0 });
-    if (now < bg.pausedUntil || bg.n >= bg.perDay) { await new Promise((r) => setTimeout(r, 60e3)); continue; }
+    if (now < bg.pausedUntil || (bg.perDay && bg.n >= bg.perDay)) { await new Promise((r) => setTimeout(r, 60e3)); continue; }
     if (now >= nextAt) {
       nextAt = now + 1000;
       bg.n++;
-      if (bg.n % 50 === 0 || bg.n === bg.perDay) saveBg();
+      if (bg.n % 50 === 0 || bg.n === bg.perDay) saveBg(); // (perDay 0: never equal)
       if (bg.n === bg.perDay) log(`background: today's ${bg.perDay} searches used; the walk waits for tomorrow`);
       return;
     }

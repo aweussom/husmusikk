@@ -65,7 +65,7 @@ On the server: `journalctl -u husmusikk -f`, `systemctl restart husmusikk`.
 | `HM_HL` | `en` | language of YouTube Music's answers |
 | `HM_PORT`, `HM_HOST` | `8796`, `127.0.0.1` | where it listens for the HTTPS proxy; keep it on localhost |
 | `HM_LAN_PORT` | `0` (off) | also plain HTTP on this port of every LAN address, e.g. `8444` to match the HTTPS port |
-| `HM_CRAWL_PER_DAY` | `1000` | background searches a day (the crawl and the walk); your own use isn't counted |
+| `HM_CRAWL_PER_DAY` | `0` (no cap) | a daily cap on background searches (the crawl and the walk), e.g. `1000` if your household uses YouTube from the same address; your own use isn't counted |
 | `HM_STATE` | `./state` | what it keeps: visitor identity, verified songs, checked playlists, covers, pages |
 
 ### Develop
@@ -121,8 +121,8 @@ Times are Europe/Oslo, from the commits.
 - **2026-12-01 12:57** — Artist pages: popular songs expand from 5 to all, one version of each (studio before live).
 - **2026-12-01 13:05** — The home network on the same port as Tailscale (8444), AAC for iPhone, several listeners
   at once, and a lock-screen recipe for iPhone (still to be confirmed on a real one).
-- **2026-12-01 13:25** — The crawl protects the household's YouTube: at most 1,000 background searches a day, and the
-  first sign of a bot wall stops all background work for 24 hours.
+- **2026-12-01 13:25** — The first sign of a bot wall stops all background work for 24 hours (a daily cap on
+  background searches is there too, off by default).
 
 ## License
 

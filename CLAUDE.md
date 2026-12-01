@@ -34,8 +34,8 @@ Read `TODONT.md` before proposing anything structural.
 - The server binds `127.0.0.1:8796` for `tailscale serve` (HTTPS :8444 on the tailnet) and, with `HM_LAN_PORT=8444`,
   plain HTTP on the same port number on every LAN address (found at start; the owner wants one port to remember).
   There is no login: home network and tailnet only. Don't expose it with Funnel or a router port without adding one.
-- **The home address is shared with the household's own YouTube.** Background searches (walk, crawl) are capped per day
-  (`HM_CRAWL_PER_DAY`, 1000) and paced to one a second; the first sign of a wall (429/503, `LOGIN_REQUIRED`) stops all
+- **The home address is shared with the household's own YouTube.** Background searches (walk, crawl) are paced to one a second,
+  optionally capped per day (`HM_CRAWL_PER_DAY`; off since the owner doesn't use YouTube himself, 2026-12-01); the first sign of a wall (429/503, `LOGIN_REQUIRED`) stops all
   background work for 24 h (`yt.config.onWall` → `explore.wall`, kept in `state/crawl.json`). Never retry past a wall
   or fetch new visitor identities for the background. `/api/health` shows today's count and any pause.
 - **Format per player**: AAC (MP4) for iPhone/iPad/Safari, Opus (WebM) for the rest; `?f=aac|opus` on `/stream/<id>`
