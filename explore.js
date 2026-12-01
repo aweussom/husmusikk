@@ -6,7 +6,8 @@ import * as yt from "./yt.js";
 import * as m from "./music.js";
 import * as A from "./apple.js";
 import * as match from "./match.js";
-import { GENRES } from "./public/genres.js";
+import * as S from "./search.js";
+import { FAMILIES, GENRES } from "./public/genres.js";
 
 const log = (...a) => yt.config.log(...a);
 const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -142,12 +143,24 @@ async function slot(fn) {
   try { return await fn(); } finally { running--; waiting.shift()?.(); }
 }
 
+// Lookups for the background walk are paced: at most one YouTube search a second, so a crawl that runs for days
+// looks like one slow listener. A playlist someone opens while it's being walked drops the pace (job.bg = false).
+let nextAt = 0;
+async function pace(job) {
+  while (job?.bg) {
+    const now = Date.now();
+    if (now >= nextAt) { nextAt = now + 1000; return; }
+    await new Promise((r) => setTimeout(r, Math.min(250, nextAt - now)));
+  }
+}
+
 /** the YouTube Music song that is this track, or null (null also when the lookup failed; then it's not remembered) */
-async function lookUp(t) {
+async function lookUp(t, job = null) {
   loadFound();
   const k = match.key(t);
   const hit = found.get(k);
   if (hit) return hit.s;
+  await pace(job);
   try {
     const d = await slot(() => yt.call("search", { query: `${t.artist.split(/,|&/)[0]} ${t.title}`, params: SONGS }, { music: true }));
     const songs = m.searchSongs(d);
@@ -161,6 +174,7 @@ async function lookUp(t) {
       }
     }
     found.set(k, { s, at: Date.now() });
+    ixDirty = true;
     saveFound();
     return s;
   } catch (e) {
@@ -226,13 +240,16 @@ function view(j) {
 }
 
 /** read the playlist and check every song; when done it's kept on disk and its cover set */
-function startJob(id) {
+function startJob(id, bg = false) {
   const p = (async () => {
     const head = A.playlist(await apple(`playlist/x/${id}`), id);
-    const j = { at: Date.now(), head, res: [], done: 0 };
-    j.finished = Promise.all(head.tracks.map((t, i) => lookUp(t).then((s) => { j.res[i] = s; j.done++; }))).then(() => {
+    const j = { at: Date.now(), head, res: [], done: 0, bg };
+    j.finished = Promise.all(head.tracks.map((t, i) => lookUp(t, j).then((s) => { j.res[i] = s; j.done++; }))).then(() => {
       const v = view(j);
       try { Deno.writeTextFileSync(listFile(id), JSON.stringify({ ...v, pending: false })); } catch (e) { log(`list ${id}: ${e.message}`); }
+      loadKept();
+      kept.set(id, v);
+      ixDirty = true;
       loadCovers();
       covers.set(id, { arts: v.arts?.length === 4 ? v.arts : null, at: j.at });
       saveCovers();
@@ -247,33 +264,43 @@ function startJob(id) {
 
 export async function applePlaylist(id) {
   loadCovers();
-  const kept = savedList(id);
-  if (kept) {
-    if (Date.now() - kept.at > LIST_FRESH && !jobs.has(id)) startJob(id).catch(() => {}); // fresh one for next time
-    return { ...kept, pending: false };
+  const saved = savedList(id);
+  if (saved) {
+    if (Date.now() - saved.at > LIST_FRESH && !jobs.has(id)) startJob(id, true).catch(() => {}); // fresh one for next time
+    return { ...saved, pending: false };
   }
-  return view(await (jobs.get(id) || startJob(id)));
+  const j = await (jobs.get(id) || startJob(id));
+  j.bg = false; // someone is waiting for it
+  return view(j);
 }
 
-// the walk: one playlist at a time, a pause between, so YouTube and Apple see one slow reader
-const walkQueue = new Set();
+// the walk: one playlist at a time, a pause between, so YouTube and Apple see one slow reader. Playlists on a page
+// someone opened go first; the nightly crawl's go last.
+const walkQueue = [];
+const queued = new Set();
 let walking = false;
-function want(id) {
+function want(id, first = true) {
   loadCovers();
   const c = covers.get(id);
-  if ((c && Date.now() - c.at < LIST_FRESH) || jobs.has(id) || walkQueue.has(id)) return;
-  walkQueue.add(id);
+  if ((c && Date.now() - c.at < LIST_FRESH) || jobs.has(id)) return;
+  if (queued.has(id)) {
+    if (!first) return;
+    walkQueue.splice(walkQueue.indexOf(id), 1);
+  }
+  queued.add(id);
+  first ? walkQueue.unshift(id) : walkQueue.push(id);
   if (!walking) walk();
 }
+export const walkState = () => ({ queued: walkQueue.length, walking });
 async function walk() {
   walking = true;
   let n = 0;
   const t0 = Date.now();
-  while (walkQueue.size) {
-    const id = walkQueue.values().next().value;
-    walkQueue.delete(id);
+  while (walkQueue.length) {
+    const id = walkQueue.shift();
+    queued.delete(id);
     try {
-      const j = await (jobs.get(id) || startJob(id));
+      const j = await (jobs.get(id) || startJob(id, true));
       await j.finished;
       n++;
     } catch { /* logged by the job */ }
@@ -284,15 +311,18 @@ async function walk() {
 }
 
 /** a page's playlist cards with their cover if known; the ones without are queued for the walk */
-export function dress(data) {
+export function dress(data, first = true) {
+  return { ...data, shelves: (data.shelves || []).map((s) => ({ ...s, items: dressCards(s.items, first) })) };
+}
+/** playlist cards with their cover if known; the ones without are queued for the walk (first: ahead of the crawl's) */
+export function dressCards(items, first = true) {
   loadCovers();
-  const card = (c) => {
+  return items.map((c) => {
     if (c.kind !== "playlist" || !/^pl\./.test(c.id)) return c;
     const arts = coverOf(c.id);
-    if (!arts) want(c.id);
+    if (!arts) want(c.id, first);
     return arts ? { ...c, arts } : c;
-  };
-  return { ...data, shelves: (data.shelves || []).map((s) => ({ ...s, items: s.items.map(card) })) };
+  });
 }
 
 // ---------------------------------------------------------------- radio, the Apple way
@@ -374,4 +404,68 @@ export function mix(pools, seed) {
     if (!others.some((p) => p.length)) while (own.length) add(own.shift());
   }
   return out;
+}
+
+// ---------------------------------------------------------------- the Pi's own search
+// An index (search.js) over what the Pi has seen: verified songs, checked Apple playlists, the playlist and album
+// cards on the pages, the genres. A song also carries the names of the playlists it's on, so "jul" or "chill"
+// finds songs whose titles don't say so. Rebuilt when something new has come in (at most once a minute).
+let kept = null; // pl.… -> the kept playlist (as served)
+function loadKept() {
+  if (kept) return;
+  kept = new Map();
+  try {
+    for (const e of Deno.readDirSync(`${stateDir}/lists`)) {
+      if (!e.name.endsWith(".json")) continue;
+      try { const v = JSON.parse(Deno.readTextFileSync(`${stateDir}/lists/${e.name}`)); kept.set(v.id, v); } catch { /* half-written */ }
+    }
+  } catch { /* none yet */ }
+}
+
+let ix = null, ixAt = 0, ixDirty = true, ixCards = 0;
+const famName = Object.fromEntries(FAMILIES.map((f) => [f.id, f.name]));
+
+/** pageCards: [{ card, context }] from the pages the server has answered (home, genres) */
+function index(pageCards) {
+  if (ix && !(ixDirty || pageCards.length !== ixCards) ) return ix;
+  if (ix && Date.now() - ixAt < 60e3) return ix;
+  const t0 = Date.now();
+  loadFound();
+  loadKept();
+  const docs = [], inList = new Map(), songs = new Map();
+  for (const v of kept.values()) {
+    docs.push({ kind: "playlist", item: { id: v.id, kind: "playlist", title: v.title, sub: v.sub, art: v.art, arts: v.arts },
+      fields: [[v.title, 3], [v.sub, 1.5], [(v.info || "").slice(0, 300), 0.5]] });
+    for (const s of v.songs || []) {
+      songs.set(s.id, s);
+      if (!inList.has(s.id)) inList.set(s.id, new Set());
+      inList.get(s.id).add(v.title);
+    }
+  }
+  for (const { s } of found.values()) if (s) songs.set(s.id, s);
+  for (const s of songs.values()) {
+    docs.push({ kind: "song", item: s, fields: [[s.title, 3], [s.artist, 2], [s.album, 1], [[...(inList.get(s.id) || [])].join(" "), 0.4]] });
+  }
+  const seen = new Set(kept.keys());
+  for (const { card, context } of pageCards) {
+    if (seen.has(card.id) || !["playlist", "album", "single"].includes(card.kind)) continue;
+    seen.add(card.id);
+    docs.push({ kind: card.kind === "playlist" ? "playlist" : "album", item: card, fields: [[card.title, 3], [card.sub, 1.2], [context, 0.5]] });
+  }
+  for (const g of Object.values(GENRES)) {
+    docs.push({ kind: "genre", item: { kind: "genre", id: g.id, title: g.label, sub: famName[g.family] }, fields: [[g.label, 4], [famName[g.family], 1.5], [g.yt || "", 2]] });
+  }
+  ix = S.build(docs);
+  ixAt = Date.now();
+  ixDirty = false;
+  ixCards = pageCards.length;
+  log(`search index: ${docs.length} entries (${songs.size} songs, ${kept.size} checked lists), ${ix.post.size} words, ${Date.now() - t0} ms`);
+  return ix;
+}
+
+/** the Pi's own hits for a query, by kind; `corrected` when a misspelt word was replaced */
+export function localSearch(query, pageCards) {
+  const { hits, corrected } = S.find(index(pageCards), query, { limit: 120 });
+  const by = (kind, n) => hits.filter((h) => h.doc.kind === kind).slice(0, n).map((h) => ({ ...h.doc.item, _cover: h.cover }));
+  return { songs: by("song", 20), playlists: by("playlist", 16), albums: by("album", 12), genres: by("genre", 6), corrected };
 }

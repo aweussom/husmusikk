@@ -58,3 +58,18 @@ we cannot verify is available on YouTube Music."
 **Verdict:** never; `match.js` decides. Artist, title and length (±max(4 s, 3%)) must agree, and neither title may be
 another version (live, remix, acoustic, karaoke…). A search row without an artist is checked on the song's own
 watch page first.
+
+## Matching every search word as a prefix
+
+**Tried:** tabtabtab's rule as is: in queries of up to three words, each word also matches every longer word that
+starts with it (2026-12-01).
+**Verdict:** only for words the index doesn't know as they are.
+**Why not:** "jul" gave "Substitution (feat. Julian Perretta)" and "4th of July" ahead of Christmas songs. A known
+word now matches only itself (and its aliases); an unknown one ("molde", half-typed) as a prefix.
+
+## Correcting a misspelt word from the Pi's index when YouTube Music found something
+
+**Tried:** replacing a word the index doesn't know with the nearest known one, always (2026-12-01).
+**Verdict:** only when YouTube Music's search came back empty.
+**Why not:** the index only knows what the Pi has seen; "kjartan pata" became "kjartan papa". YouTube Music does
+its own spelling correction over everything.

@@ -11,6 +11,10 @@ Read `TODONT.md` before proposing anything structural.
 - `public/`: the page. Vanilla JS, hash routes, no build step.
 - `explore.js`: content to browse: home, genre pages (`public/genres.js` is the map), Apple Music playlists made
   playable (each song verified with `match.js`), kept in `state/lists/`, walked in the background, playlist covers.
+- `search.js`: the Pi's own search index (pure, from tabtabtab: folding, aliases, IDF, prefix, edit distance);
+  `explore.js` feeds it (verified songs, checked lists, page cards, genres), `main.js` merges it with YouTube's.
+- **The crawl** (`main.js`): every genre page after start and nightly at 04; its playlists go to the walk, which is
+  paced to one YouTube search a second in the background (`pace()` in `explore.js`).
 - `apple.js`: pure parsers for music.apple.com pages (`serialized-server-data`). `match.js`: the same-recording rule.
 - `check.js`: the live check. Run it on the Pi after any change to `yt.js` or `music.js`.
 

@@ -577,14 +577,16 @@ const pages = {
     const r = await api("search", { q });
     if (seq !== routeSeq) return;
     lists = [];
-    const artists = r.artists.slice(0, 8), albums = r.albums.slice(0, 12);
+    const artists = r.artists.slice(0, 8), albums = r.albums.slice(0, 12), genres = r.genres || [];
     view.innerHTML = `
+      ${r.corrected ? `<p class="note">Showing what matches “${esc(r.corrected)}”</p>` : ""}
+      ${genres.length ? `<div class="chips" style="margin-top:12px">${genres.map((g) => `<button class="chip fam f${GENRES[g.id]?.fi ?? 0}" data-kind="genre" data-id="${esc(g.id)}">${esc(g.title)}</button>`).join("")}</div>` : ""}
       ${r.songs.length ? `<h2 class="sec">Songs</h2>${songList(r.songs.slice(0, 10), { mode: "radio" })}` : ""}
+      ${r.playlists.length ? `<h2 class="sec">Playlists</h2>${cards(r.playlists.slice(0, 16))}` : ""}
       ${artists.length ? `<h2 class="sec">Artists</h2>${cards(artists)}` : ""}
       ${albums.length ? `<h2 class="sec">Albums</h2>${cards(albums)}` : ""}
-      ${r.playlists.length ? `<h2 class="sec">Playlists</h2>${cards(r.playlists.slice(0, 12))}` : ""}
       ${r.songs.length > 10 ? `<h2 class="sec">More songs</h2>${songList(r.songs.slice(10), { mode: "radio" })}` : ""}
-      ${!r.songs.length && !artists.length && !albums.length ? `<p class="empty">Nothing found for “${esc(q)}”.</p>` : ""}`;
+      ${!r.songs.length && !artists.length && !albums.length && !r.playlists.length && !genres.length ? `<p class="empty">Nothing found for “${esc(q)}”.</p>` : ""}`;
     view.onclick = onTap;
   },
 

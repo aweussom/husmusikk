@@ -6,6 +6,7 @@ import * as yt from "./yt.js";
 import * as m from "./music.js";
 import * as ex from "./explore.js";
 import * as match from "./match.js";
+import { GENRES } from "./public/genres.js";
 
 const env = (k, d) => Deno.env.get(k) ?? d;
 const PORT = Number(env("HM_PORT", "8796"));
@@ -68,16 +69,19 @@ function fresh(key, ttl, fn, hit) {
 
 const MIN = 60e3;
 const api = {
-  search(q) {
+  /** YouTube Music's search merged with the Pi's own (explore.js localSearch) */
+  async search(q) {
     const query = (q.get("q") || "").trim().slice(0, 200);
     if (!query) throw new yt.YtError("no query", 400);
-    return cached(`search:${query.toLowerCase()}`, 15 * MIN, async () => {
+    const empty = { songs: [], artists: [], albums: [], playlists: [] };
+    const y = await cached(`search:${query.toLowerCase()}`, 15 * MIN, async () => {
       const [cards, songs] = await Promise.all([
         yt.call("search", { query }, { music: true }).then(m.searchCards).catch(() => ({ artists: [], albums: [], playlists: [] })),
         yt.call("search", { query, params: SEARCH_SONGS }, { music: true }).then(m.searchSongs),
       ]);
       return { query, songs, ...cards };
-    });
+    }).catch(() => empty);
+    return mergeSearch(query, y, ex.localSearch(query, pageCards()));
   },
   suggest(q) {
     const input = (q.get("q") || "").trim().slice(0, 100);
@@ -132,9 +136,50 @@ const api = {
     return { ok: true, len: s.len, client: s.client };
   },
   health() {
-    return { ok: true, up: Math.round((Date.now() - started) / 1000), cached: cache.size, hl: yt.config.hl, gl: yt.config.gl };
+    return { ok: true, up: Math.round((Date.now() - started) / 1000), cached: cache.size, walk: ex.walkState(), hl: yt.config.hl, gl: yt.config.gl };
   },
 };
+
+/** the playlist and album cards on the pages answered so far, with where they were shown (for the Pi's search) */
+function pageCards() {
+  const out = [];
+  for (const [k, v] of cache) {
+    if (!/^(home|genre:)/.test(k)) continue;
+    const label = k.startsWith("genre:") ? v.data?.name || "" : "";
+    for (const s of v.data?.shelves || []) for (const c of s.items || []) out.push({ card: c, context: `${label} ${s.title}` });
+  }
+  return out;
+}
+
+/**
+ * One answer from YouTube Music's search (y) and the Pi's own (mine). The Pi's hits that match every word come
+ * first (they're verified songs and checked playlists), then YouTube's, then the Pi's partial matches; no song or
+ * card twice. Genres that match are offered as chips.
+ */
+function mergeSearch(query, y, mine) {
+  // the Pi corrected a word it didn't know: YouTube Music, which knows far more, wins unless it found nothing
+  if (mine.corrected && (y.songs.length || y.artists.length)) mine = { songs: [], playlists: [], albums: [], genres: [], corrected: "" };
+  const full = (x) => x._cover === 1;
+  const plain = ({ _cover, ...x }) => x;
+  const songs = [], ids = new Set(), names = new Set();
+  const add = (s) => {
+    const k = `${match.norm(s.title)}|${match.norm(s.artist).split(" ")[0]}`;
+    if (ids.has(s.id) || names.has(k)) return;
+    ids.add(s.id);
+    names.add(k);
+    songs.push(plain(s));
+  };
+  mine.songs.filter(full).slice(0, 5).forEach(add);
+  y.songs.forEach(add);
+  mine.songs.filter(full).forEach(add);
+  if (songs.length < 10) mine.songs.forEach(add);
+  const once = (list) => { const seen = new Set(); return list.filter((c) => !seen.has(c.id) && seen.add(c.id)).map(plain); };
+  return {
+    query, corrected: mine.corrected, genres: mine.genres.filter(full).map(plain), songs, artists: y.artists,
+    albums: once([...y.albums, ...mine.albums.filter(full)]).slice(0, 16),
+    playlists: ex.dressCards(once([...mine.playlists.filter(full), ...y.playlists, ...mine.playlists]).slice(0, 20)),
+  };
+}
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
@@ -209,6 +254,31 @@ async function handle(req) {
   }
 }
 
+// ---------------------------------------------------------------- the crawl
+// The Pi learns more than what's been opened: every genre page (Apple's curators, YouTube Music's genre pages) is
+// read and its playlists queued for the walk, behind anything someone opened. The walk is paced (explore.js), so a
+// full crawl takes days to verify; the playlists' names are searchable at once. After start, then nightly at 04.
+async function crawl() {
+  const t0 = Date.now();
+  let n = 0;
+  for (const id of Object.keys(GENRES)) {
+    try {
+      ex.dress(await cached(`genre:${id}`, 6 * 60 * MIN, () => ex.genre(id)), false);
+      n++;
+    } catch (e) { log(`crawl ${id}: ${e.message}`); }
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+  log(`crawl: ${n} genre pages in ${Math.round((Date.now() - t0) / 1000)} s; walk ${JSON.stringify(ex.walkState())}`);
+}
+function nightly() {
+  const at = new Date();
+  at.setHours(4, 0, 0, 0);
+  if (at.getTime() <= Date.now()) at.setDate(at.getDate() + 1);
+  setTimeout(() => crawl().finally(nightly), at.getTime() - Date.now());
+}
+
 if (import.meta.main) {
+  setTimeout(() => crawl(), 2 * MIN);
+  nightly();
   Deno.serve({ port: PORT, hostname: HOST, onListen: ({ hostname, port }) => log(`husmusikk on http://${hostname}:${port} (gl=${yt.config.gl})`) }, handle);
 }

@@ -1,9 +1,9 @@
 # TODO
 
-- **Proper search from scraped metadata**: build our own index from what we already read (Apple playlists'
-  tracks/artists/albums, YouTube Music answers, verified matches in `state/found.json`) and search that,
-  with YouTube Music's search as the fallback. Search algorithm and fuzziness to lift from
-  `C:\devel\aweussom\javascript\tabtabtab\`.
+- **Search, next steps**: the Pi's own index (`search.js`, from tabtabtab) is live and merged with YouTube Music's.
+  Still open: suggestions while typing from the index (now YouTube's only), artists in the index (with pictures),
+  more aliases as gaps show up (`ALIASES` in `search.js`), and Apple's own search for artists/playlists the crawl
+  hasn't reached.
 - **Agentry as a second opinion** (`C:\devel\aweussom\python\agentry`, OpenAI-compatible on :8765, the Pi may
   call it): judge the near-misses the match rules leave out (length still checked strictly), and map genres/moods
   for the search index. Not needed for matching so far: Top 100 Norway went 100/100 on rules alone.
@@ -11,19 +11,9 @@
   not visible yet): the Pi would ask as that account, giving Premium's 256 kbps audio, the account's own
   playlists, likes and history, and fewer "not a bot" walls. TubeHaus does sign-in (cookies / OAuth device
   flow); the account's cookies would live only on the Pi.
-- **Better "radio from a song"**: YouTube Music's radio (`next` with `RDAMVM<id>`, used today by "Start radio"
-  and when a queue runs out) drifts badly. Owner's example: from Sigrid Moldestad to live recordings with poor
-  sound and Uzbek throat singers. Apple Music's song radio is decent. Ideas to measure: filter the radio to
-  official audio (skip `video`/UGC rows and anything with "live" unless the seed is live), keep it near the
-  seed's artist/genre (related artists, the seed's Apple playlists), weight by our own likes/dislikes,
-  or build the station from Apple playlists that contain the seed song (all verified, see `match.js`).
-  **Measured 2026-12-01, the plan:** Apple's own station is subscriber-only (private API), but its ingredients are
-  public: the iTunes Search API (`itunes.apple.com/search?entity=song&country=no`, 0.6 s, no key) gives the
-  seed's Apple artist id; the artist page (`music.apple.com/no/artist/x/<id>`, 1.4 s) has "Similar Artists" (12).
-  For Sigrid Moldestad: Hekla Stålstrenga, Aasmund/Odd Nordstoga, Ingebjørg Bratland, Spindel, Sondre Bratland,
-  Liv Merete Kroken, Gjermund Larsen Trio… Station = the seed artist + each similar artist's top songs from
-  YouTube Music's *songs* search (official audio), round-robin, live/dislikes out. Apple song pages carry no
-  "Featured On" playlists in their page data (only "More By"), so that ingredient isn't available.
+- **Radio, next steps** (built 2026-12-01 from Apple's similar artists, `stationPools`/`mix` in `explore.js`;
+  measured: Sigrid Moldestad → Norwegian folk, a-ha → 80s synth-pop, ~3 s cold, cached 6 h): weight by likes and
+  dislikes; for an artist Apple doesn't know it falls back to YouTube's radio (videos and live versions filtered).
 - **Karaoke for the Sing lists**: Apple's Sing is vocal reduction + timed lyrics in Apple's player; ours plays
   YouTube Music's recording. Options to measure: synced lyrics (LRCLIB) and a voice-down switch.
 

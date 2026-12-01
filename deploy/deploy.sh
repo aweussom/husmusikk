@@ -8,7 +8,7 @@ DIR=/home/pi/husmusikk
 TS_PORT=${HM_TS_PORT:-8444}   # https://<pi>.<tailnet>.ts.net:8444 (tailnet only; 443 and 8443 are the radio's Funnel)
 
 cd "$(dirname "$0")/.."
-tar czf - main.js yt.js music.js explore.js apple.js match.js check.js deno.json public deploy test | ssh "$HOST" "mkdir -p $DIR && tar xzf - -C $DIR"
+tar czf - main.js yt.js music.js explore.js apple.js match.js search.js check.js deno.json public deploy test | ssh "$HOST" "mkdir -p $DIR && tar xzf - -C $DIR"
 
 if [[ "${1:-}" == "--install" ]]; then
   ssh "$HOST" "sudo install -m 644 $DIR/deploy/husmusikk.service /etc/systemd/system/husmusikk.service \
