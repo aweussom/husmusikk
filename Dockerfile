@@ -1,11 +1,14 @@
 # Husmusikk in a container: Deno and the code. amd64 and arm64 (a Pi).
-#   docker compose up -d --build        (compose.yaml: this + Caddy for the certificate)
+#   docker compose up -d --build        (compose.yaml: this + Caddy + oauth2-proxy)
 FROM denoland/deno:2.9.8
 
 WORKDIR /app
-COPY *.js deno.json ./
+COPY deno.json deno.lock ./
+COPY *.js ./
 COPY public ./public
 COPY seed ./seed
+# the dependencies (deno.json imports, pinned in deno.lock) fetched at build time, not at every start
+RUN deno cache --frozen main.js notify.js seed.js
 # the build's name for open pages to compare (main.js VERSION): `git describe` from compose, "dev" without
 ARG VERSION=dev
 RUN echo "$VERSION" > version.txt && mkdir -p state && chown -R deno:deno state
@@ -13,7 +16,6 @@ RUN echo "$VERSION" > version.txt && mkdir -p state && chown -R deno:deno state
 USER deno
 ENV HM_HOST=0.0.0.0 HM_PORT=8796 HM_STATE=./state
 EXPOSE 8796
-# the same narrow permissions as the systemd unit (deploy/husmusikk.service)
-CMD ["run", "--allow-net", \
-  "--allow-env=HM_PORT,HM_HOST,HM_LAN_PORT,HM_STATE,HM_HL,HM_GL,HM_CRAWL,HM_CRAWL_PER_DAY,HM_BREVO_KEY,HM_ALERT_TO,HM_ALERT_FROM,HM_SMTP_USER,HM_SMTP_PASS,HM_SMTP_HOST,HM_SMTP_PORT", \
-  "--allow-sys=networkInterfaces", "--allow-read=.", "--allow-write=./state", "main.js"]
+# the same permissions as the systemd unit (deploy/husmusikk.service); env is open because npm packages
+# (nodemailer) read their own variables
+CMD ["run", "--frozen", "--allow-net", "--allow-env", "--allow-sys=networkInterfaces,hostname", "--allow-read=.", "--allow-write=./state", "main.js"]

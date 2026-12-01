@@ -8,6 +8,9 @@ import * as ex from "./explore.js";
 import * as match from "./match.js";
 import * as notify from "./notify.js";
 import * as db from "./db.js";
+import { Hono } from "hono";
+import { etag } from "hono/etag";
+import { getConnInfo, serveStatic } from "hono/deno";
 import { GENRES } from "./public/genres.js";
 
 const env = (k, d) => Deno.env.get(k) ?? d;
@@ -28,7 +31,6 @@ function lanAddresses() {
   }
 }
 const STATE = env("HM_STATE", "./state");
-const PUBLIC = new URL("./public/", import.meta.url);
 // which build this is: deploy.sh writes the commit (git describe --always --dirty, plus the time when dirty);
 // the page compares it with the one it started with and reloads itself when it changed (app.js, checkVersion)
 const VERSION = (await Deno.readTextFile(new URL("./version.txt", import.meta.url)).catch(() => "dev")).trim();
@@ -225,10 +227,6 @@ function mergeSearch(query, y, mine) {
   };
 }
 
-const json = (data, status = 200) => new Response(JSON.stringify(data), {
-  status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-});
-
 // ---------------------------------------------------------------- audio
 /**
  * Which format a player gets: ?f=aac|opus when it says; else AAC (MP4) for iPhone/iPad and Safari, which can't be
@@ -269,25 +267,6 @@ async function audio(req, vid) {
   throw new yt.YtError("googlevideo refused the stream", 502);
 }
 
-// ---------------------------------------------------------------- the page
-const TYPES = {
-  html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8",
-  json: "application/json", webmanifest: "application/manifest+json", svg: "image/svg+xml", png: "image/png", ico: "image/x-icon",
-};
-
-async function file(req, path) {
-  if (path === "/" || !path.includes(".")) path = "/index.html"; // the page routes itself (#/album/…)
-  if (path.includes("..") || path.includes("\\") || path.includes("\0")) return new Response("no", { status: 400 });
-  const url = new URL("." + path, PUBLIC);
-  let st;
-  try { st = await Deno.stat(url); } catch { return new Response("not found", { status: 404 }); }
-  if (!st.isFile) return new Response("not found", { status: 404 });
-  const etag = `W/"${st.mtime?.getTime() ?? 0}-${st.size}"`;
-  const headers = { "Content-Type": TYPES[path.split(".").pop()] || "application/octet-stream", ETag: etag, "Cache-Control": "no-cache" };
-  if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });
-  return new Response(req.method === "HEAD" ? null : (await Deno.open(url)).readable, { headers });
-}
-
 // ---------------------------------------------------------------- routing
 // The pages out there and the build each one runs: /api/version?have=<build> comes from every open page every
 // 5 minutes and when it comes to the front. A client is the address it came from (Tailscale's own, or the LAN's)
@@ -299,11 +278,11 @@ function device(ua = "") {
   const app = /CriOS|Chrome\//.test(ua) ? "Chrome" : /Firefox|FxiOS/.test(ua) ? "Firefox" : /Safari/.test(ua) ? "Safari" : "?";
   return `${os} ${app}`;
 }
-function sawClient(req, info, have) {
+function sawClient(req, remote, have) {
   if (!have) return;
   if (have === "new") have = VERSION; // a page just loaded: it gets this build
   const fwd = req.headers.get("x-forwarded-for")?.split(",")[0].trim();
-  const from = fwd || info?.remoteAddr?.hostname || "?";
+  const from = fwd || remote || "?";
   const who = `${from} ${device(req.headers.get("user-agent") || "")}`;
   const c = clients.get(who);
   if (!c || c.version !== have) log(`client ${who} runs ${have}${have === VERSION ? "" : ` (Pi: ${VERSION})`}`);
@@ -312,29 +291,31 @@ function sawClient(req, info, have) {
 const clientList = () => [...clients].filter(([, c]) => Date.now() - c.seen < 24 * 3600e3)
   .map(([who, c]) => ({ who, version: c.version, current: c.version === VERSION, seenMinAgo: Math.round((Date.now() - c.seen) / 60e3) }));
 
-async function handle(req, info) {
-  const u = new URL(req.url);
-  if (req.method !== "GET" && req.method !== "HEAD") return new Response("no", { status: 405 });
-  try {
-    // who is signed in: oauth2-proxy says so through Caddy (compose.yaml); empty behind Tailscale (no sign-in)
-    if (u.pathname === "/api/me") return json({ email: req.headers.get("x-auth-request-email") || "" });
-    const sm = /^\/stream\/([\w-]{11})$/.exec(u.pathname);
-    if (sm) return await audio(req, sm[1]);
-    const am = /^\/api\/(\w+)$/.exec(u.pathname);
-    if (am) {
-      if (!Object.hasOwn(api, am[1])) return json({ error: "unknown" }, 404);
-      if (am[1] === "version") sawClient(req, info, u.searchParams.get("have") || "");
-      return json(await api[am[1]](u.searchParams));
-    }
-    if (/^\/(stream|api)\//.test(u.pathname)) return json({ error: "not found" }, 404);
-    return await file(req, decodeURIComponent(u.pathname));
-  } catch (e) {
-    if (e.name === "AbortError") return new Response(null, { status: 499 });
-    const status = e instanceof yt.YtError ? e.status : 500;
-    if (status >= 500) log(`${u.pathname}${u.search}: ${e.message}`);
-    return json({ error: e.message }, status);
-  }
-}
+// Hono: the usual router for Deno. /api/<name> answers from `api` above, /stream/<id> is the audio, the rest is the
+// page (public/, revalidated each time: a deploy shows at once). Who is signed in comes from oauth2-proxy through
+// Caddy (X-Auth-Request-Email); behind Tailscale there is no sign-in and it's empty.
+const app = new Hono();
+app.use("/api/*", async (c, next) => { await next(); c.header("Cache-Control", "no-store"); });
+app.get("/api/me", (c) => c.json({ email: c.req.header("x-auth-request-email") || "" }));
+app.get("/api/:name", async (c) => {
+  const name = c.req.param("name");
+  if (!Object.hasOwn(api, name)) return c.json({ error: "unknown" }, 404);
+  const q = new URL(c.req.url).searchParams;
+  if (name === "version") sawClient(c.req.raw, getConnInfo(c).remote.address, q.get("have") || "");
+  return c.json(await api[name](q));
+});
+app.get("/stream/:id{[\\w-]{11}}", (c) => audio(c.req.raw, c.req.param("id")));
+app.all("/api/*", (c) => c.json({ error: "not found" }, 404));
+app.all("/stream/*", (c) => c.json({ error: "not found" }, 404));
+app.use("/*", etag(), async (c, next) => { await next(); c.header("Cache-Control", "no-cache"); });
+// relative to the working directory, which is the app's (Docker: /app; systemd: WorkingDirectory)
+app.get("/*", serveStatic({ root: "./public" }));
+app.onError((e, c) => {
+  if (e.name === "AbortError") return c.body(null, 499);
+  const status = e instanceof yt.YtError ? e.status : 500;
+  if (status >= 500) log(`${c.req.path}${new URL(c.req.url).search}: ${e.message}`);
+  return c.json({ error: e.message }, status);
+});
 
 // ---------------------------------------------------------------- the crawl
 // The Pi learns more than what's been opened: every genre page (Apple's curators, YouTube Music's genre pages) is
@@ -370,10 +351,10 @@ if (import.meta.main) {
     setTimeout(() => crawl(), 2 * MIN);
     nightly();
   } else log("crawl off (HM_CRAWL=off)");
-  Deno.serve({ port: PORT, hostname: HOST, onListen: ({ hostname, port }) => log(`husmusikk on http://${hostname}:${port} (gl=${yt.config.gl})`) }, handle);
+  Deno.serve({ port: PORT, hostname: HOST, onListen: ({ hostname, port }) => log(`husmusikk on http://${hostname}:${port} (gl=${yt.config.gl})`) }, app.fetch);
   if (LAN_PORT) {
     for (const a of lanAddresses()) {
-      try { Deno.serve({ port: LAN_PORT, hostname: a, onListen: ({ hostname, port }) => log(`also on http://${hostname}:${port}`) }, handle); }
+      try { Deno.serve({ port: LAN_PORT, hostname: a, onListen: ({ hostname, port }) => log(`also on http://${hostname}:${port}`) }, app.fetch); }
       catch (e) { log(`LAN ${a}:${LAN_PORT}: ${e.message}`); }
     }
   }

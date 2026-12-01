@@ -1,10 +1,24 @@
 {
   "tasks": {
-    "start": "deno run --allow-net --allow-env=HM_PORT,HM_HOST,HM_LAN_PORT,HM_STATE,HM_HL,HM_GL,HM_CRAWL,HM_CRAWL_PER_DAY,HM_BREVO_KEY,HM_ALERT_TO,HM_ALERT_FROM,HM_SMTP_USER,HM_SMTP_PASS,HM_SMTP_HOST,HM_SMTP_PORT --allow-sys=networkInterfaces --allow-read=. --allow-write=./state main.js",
-    "alert-test": "deno run --allow-net=api.brevo.com,smtp.gmail.com,smtp-relay.brevo.com --allow-env=HM_BREVO_KEY,HM_ALERT_TO,HM_ALERT_FROM,HM_SMTP_USER,HM_SMTP_PASS,HM_SMTP_HOST,HM_SMTP_PORT --allow-sys=hostname notify.js",
+    "start": "deno run --allow-net --allow-env --allow-sys=networkInterfaces,hostname --allow-read=. --allow-write=./state main.js",
+    "alert-test": "deno run --allow-net --allow-env --allow-sys --allow-read notify.js",
     "check": "deno run --allow-net --allow-env=HM_GL check.js",
     "test": "deno test --allow-read=. test/"
   },
-  "fmt": { "lineWidth": 140 },
-  "lint": { "rules": { "exclude": ["no-cond-assign"] } }
+  "fmt": {
+    "lineWidth": 140
+  },
+  "lint": {
+    "rules": {
+      "exclude": [
+        "no-cond-assign"
+      ]
+    }
+  },
+  "imports": {
+    "nodemailer": "npm:nodemailer@6.10.1",
+    "hono": "jsr:@hono/hono@4.13.23",
+    "hono/": "jsr:/@hono/hono@4.13.23/",
+    "minisearch": "npm:minisearch@7.2.0"
+  }
 }
