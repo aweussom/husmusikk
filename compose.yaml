@@ -1,9 +1,11 @@
 # Husmusikk open to the internet, with a real certificate and sign-in with Google:
-#   cp .env.example .env     (your address, Google client, allowed accounts; see README "Run it in Docker")
+#   cp .env.example .env     (your address, Google client, cookie secret; see README "Run it in Docker")
+#   allowed-emails.txt       the Google accounts that may sign in, one per line (not in git)
 #   HM_VERSION=$(git describe --always --dirty) docker compose up -d --build
 #
-#   caddy      ports 80 and 443; gets and renews the Let's Encrypt certificate for HM_SITE
-#   husmusikk  the server; its state (verified songs, sessions, …) in ./state
+#   caddy         ports 80 and 443; the Let's Encrypt certificate for HM_SITE; asks oauth2-proxy before passing on
+#   oauth2-proxy  sign-in with Google, a cookie for a year
+#   husmusikk     the server; its state (husmusikk.db) in ./state
 services:
   caddy:
     image: caddy:2
@@ -19,6 +21,27 @@ services:
       - caddy-config:/config
     depends_on:
       - husmusikk
+      - oauth2-proxy
+
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.12.0
+    restart: unless-stopped
+    environment:
+      OAUTH2_PROXY_PROVIDER: google
+      OAUTH2_PROXY_CLIENT_ID: ${HM_GOOGLE_CLIENT_ID:?set HM_GOOGLE_CLIENT_ID in .env}
+      OAUTH2_PROXY_CLIENT_SECRET: ${HM_GOOGLE_CLIENT_SECRET:?set HM_GOOGLE_CLIENT_SECRET in .env}
+      OAUTH2_PROXY_COOKIE_SECRET: ${HM_COOKIE_SECRET:?set HM_COOKIE_SECRET in .env}
+      OAUTH2_PROXY_REDIRECT_URL: ${HM_PUBLIC_URL:?set HM_PUBLIC_URL in .env}/oauth2/callback
+      OAUTH2_PROXY_AUTHENTICATED_EMAILS_FILE: /etc/oauth2-proxy/allowed-emails.txt
+      OAUTH2_PROXY_EMAIL_DOMAINS: ""
+      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+      OAUTH2_PROXY_REVERSE_PROXY: "true"
+      OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
+      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+      OAUTH2_PROXY_COOKIE_EXPIRE: 8760h
+      OAUTH2_PROXY_COOKIE_SECURE: ${HM_COOKIE_SECURE:-true}
+    volumes:
+      - ./allowed-emails.txt:/etc/oauth2-proxy/allowed-emails.txt:ro
 
   husmusikk:
     build:

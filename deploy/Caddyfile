@@ -1,8 +1,42 @@
 # HM_SITE is the address: a name (music.example.org) gets a Let's Encrypt certificate by itself (ports 80 and 443
 # must reach this machine); "http://localhost" serves plain HTTP for a test.
+#
+# Sign-in with Google is oauth2-proxy's (the usual Caddy recipe: forward_auth to /oauth2/auth). Signed out, the page
+# goes to Google's sign-in; /api and /stream answer 401 instead (the page then goes there itself, app.js api()).
+# The page's own files stay open: they are the public repo, and a Home Screen app installs and starts offline.
 {$HM_SITE} {
-	reverse_proxy husmusikk:8796 {
-		# audio streams: pass each piece on at once
-		flush_interval -1
+	# only oauth2-proxy says who someone is
+	request_header -X-Auth-Request-Email
+
+	handle /oauth2/* {
+		reverse_proxy oauth2-proxy:4180 {
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-Uri {uri}
+		}
+	}
+
+	@open path /app.js /app.css /genres.js /sw.js /manifest.webmanifest /icon.svg /icon-192.png /icon-512.png /favicon.ico
+	handle @open {
+		reverse_proxy husmusikk:8796
+	}
+
+	handle {
+		forward_auth oauth2-proxy:4180 {
+			uri /oauth2/auth
+			header_up X-Real-IP {remote_host}
+			copy_headers X-Auth-Request-Email
+			@signedOut status 401
+			handle_response @signedOut {
+				@data path /api/* /stream/*
+				handle @data {
+					respond 401
+				}
+				redir * /oauth2/sign_in?rd={uri}
+			}
+		}
+		reverse_proxy husmusikk:8796 {
+			# audio streams: pass each piece on at once
+			flush_interval -1
+		}
 	}
 }

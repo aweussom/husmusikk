@@ -8,6 +8,7 @@ import * as A from "./apple.js";
 import * as match from "./match.js";
 import * as S from "./search.js";
 import * as seed from "./seed.js";
+import * as db from "./db.js";
 import { FAMILIES, GENRES } from "./public/genres.js";
 
 const log = (...a) => yt.config.log(...a);
@@ -112,54 +113,21 @@ export async function genre(id) {
 // ---------------------------------------------------------------- Apple songs, made playable
 // A lookup per song (~110 ms each, four at a time); what was found is remembered on disk, so a playlist seen
 // before, or one sharing songs with another, opens at once.
-// On disk, kind to an SD card: found.json is the whole map (14 MB after a day's walk), written only when compacted;
-// new lookups go to found.log, one JSON line each, appended once a minute (a few kB). Compacted at start when the
-// log has anything, and when it passes 4 MB; flushed on shutdown (main.js). Rewriting found.json every 5 s, as it
-// first did, wrote up to ~170 MB a minute while the walk ran (measured 2026-12-01: 54 GB on radio-ai-9's card).
+// In memory as a Map; on disk in state/husmusikk.db (db.js), written in a transaction once a minute.
 let found = null; // key -> { s: song | null, at }
-let pending = [], flushTimer = 0;
-const FOUND_DAYS = 60, MISS_DAYS = 3, LOG_MAX = 4e6;
+const FOUND_DAYS = 60, MISS_DAYS = 3;
 export let stateDir = "./state";
-export function setStateDir(d) { stateDir = d; }
-const foundFile = () => `${stateDir}/found.json`, foundLog = () => `${stateDir}/found.log`;
+/** where the state lives: opens state/husmusikk.db there (db.js), importing older JSON files once */
+export function setStateDir(d) { stateDir = d; db.open(d, log); }
 
 function loadFound() {
   if (found) return;
   found = new Map();
   const now = Date.now();
-  const fresh = (v) => now - v.at < (v.s ? FOUND_DAYS : MISS_DAYS) * 24 * HOUR;
-  try {
-    for (const [k, v] of Object.entries(JSON.parse(Deno.readTextFileSync(foundFile())))) if (fresh(v)) found.set(k, v);
-  } catch { /* first run */ }
-  let replayed = 0;
-  try {
-    for (const line of Deno.readTextFileSync(foundLog()).split("\n")) {
-      if (!line) continue;
-      try { const [k, v] = JSON.parse(line); if (fresh(v)) found.set(k, v); replayed++; } catch { /* a torn last line */ }
-    }
-  } catch { /* no log */ }
-  if (replayed) compactFound();
-}
-/** the whole map to found.json (written beside it, then renamed: never half a file), and the log emptied */
-export function compactFound() {
-  if (!found) return;
-  flushFound(false);
-  try {
-    Deno.writeTextFileSync(`${foundFile()}.new`, JSON.stringify(Object.fromEntries(found)));
-    Deno.renameSync(`${foundFile()}.new`, foundFile());
-    Deno.removeSync(foundLog());
-  } catch (e) { if (!(e instanceof Deno.errors.NotFound)) log(`found.json: ${e.message}`); }
-}
-/** the lookups since the last flush, appended to found.log */
-export function flushFound(compact = true) {
-  clearTimeout(flushTimer);
-  flushTimer = 0;
-  if (!pending.length) return;
-  try {
-    Deno.writeTextFileSync(foundLog(), pending.map((e) => JSON.stringify(e)).join("\n") + "\n", { append: true });
-    pending = [];
-    if (compact && Deno.statSync(foundLog()).size > LOG_MAX) compactFound();
-  } catch (e) { log(`found.log: ${e.message}`); }
+  for (const [k, v] of db.all("found")) {
+    if (now - v.at < (v.s ? FOUND_DAYS : MISS_DAYS) * 24 * HOUR) found.set(k, v);
+    else db.del("found", k); // stale: looked up again when next needed
+  }
 }
 /** the repo's seed (seed.js): verified songs this server hasn't looked up itself are added; its own always win */
 export async function loadSeed() {
@@ -170,10 +138,7 @@ export async function loadSeed() {
     if (n) { ixDirty = true; log(`seed: ${n} verified songs added from seed/found.json.gz`); }
   } catch (e) { log(`seed: ${e.message}`); }
 }
-function saveFound(k, v) {
-  pending.push([k, v]);
-  if (!flushTimer) flushTimer = setTimeout(() => flushFound(), 60e3);
-}
+const saveFound = (k, v) => db.put("found", k, v);
 
 let running = 0;
 const waiting = [];
@@ -189,17 +154,19 @@ async function slot(fn) {
 // The home address is shared with the household's ordinary YouTube, so the background is also capped per day
 // (bg.perDay searches), and the first sign of a wall (yt.config.onWall: a 429/503, a LOGIN_REQUIRED) stops it for
 // 24 hours. No retrying past a wall and no new identities for the background: from one address that's the very
-// pattern that gets an address walled. Kept in state/crawl.json across restarts.
+// pattern that gets an address walled. Kept in the database (meta "crawl") across restarts.
 let nextAt = 0;
 const bg = { day: "", n: 0, perDay: 1000, pausedUntil: 0, why: "" };
 const today = () => new Date().toISOString().slice(0, 10);
 function loadBg() {
   if (bg.day) return;
-  try { Object.assign(bg, JSON.parse(Deno.readTextFileSync(`${stateDir}/crawl.json`)), { perDay: bg.perDay }); } catch { /* first run */ }
+  Object.assign(bg, db.get("meta", "crawl") || {}, { perDay: bg.perDay });
   if (bg.day !== today()) Object.assign(bg, { day: today(), n: 0 });
 }
-function saveBg() {
-  try { Deno.writeTextFileSync(`${stateDir}/crawl.json`, JSON.stringify(bg)); } catch (e) { log(`crawl.json: ${e.message}`); }
+/** now: a wall's pause is on disk at once, not within the minute */
+function saveBg(now = false) {
+  db.put("meta", "crawl", { ...bg });
+  if (now) db.flush();
 }
 export function setBudget(perDay) { bg.perDay = perDay > 0 ? perDay : 0; } // 0 = no daily cap
 /** a wall was seen: no background work for a day. True for the first sign (the one worth telling someone about). */
@@ -208,7 +175,7 @@ export function wall(why) {
   const first = Date.now() > bg.pausedUntil;
   bg.pausedUntil = Date.now() + 24 * HOUR;
   bg.why = why;
-  saveBg();
+  saveBg(true);
   if (first) log(`WALL: ${why}. Background crawl and walk paused until ${new Date(bg.pausedUntil).toISOString()}`);
   return first;
 }
@@ -273,35 +240,13 @@ const LIST_FRESH = 6 * HOUR;
 const jobs = new Map(); // pl.… -> Promise<job> while a check runs; job: { at, head, res, done, finished }
 let covers = null; // pl.… -> { arts: [4 urls] | null, at } — the index of what's kept, and the covers
 
-const listFile = (id) => `${stateDir}/lists/${id}.json`;
-function savedList(id) {
-  try { return JSON.parse(Deno.readTextFileSync(listFile(id))); } catch { return null; }
-}
+const savedList = (id) => db.get("lists", id);
 function loadCovers() {
   if (covers) return;
-  covers = new Map();
-  try { Deno.mkdirSync(`${stateDir}/lists`, { recursive: true }); } catch { /* there */ }
-  try { for (const [k, v] of Object.entries(JSON.parse(Deno.readTextFileSync(`${stateDir}/covers.json`)))) covers.set(k, v); } catch { /* first run */ }
-}
-// at most once a minute (the SD card, above); written beside and renamed, so a copy or a crash never sees half
-let coversTimer = 0;
-function saveCovers() {
-  if (!coversTimer) coversTimer = setTimeout(writeCovers, 60e3);
-}
-function writeCovers() {
-  if (!coversTimer) return;
-  clearTimeout(coversTimer);
-  coversTimer = 0;
-  try {
-    Deno.writeTextFileSync(`${stateDir}/covers.json.new`, JSON.stringify(Object.fromEntries(covers)));
-    Deno.renameSync(`${stateDir}/covers.json.new`, `${stateDir}/covers.json`);
-  } catch (e) { log(`covers.json: ${e.message}`); }
+  covers = new Map(db.all("covers"));
 }
 /** on shutdown: what's waiting goes to disk */
-export function flush() {
-  flushFound();
-  writeCovers();
-}
+export const flush = () => db.flush();
 
 /** the pictures of the first four songs that come from different albums */
 export function mosaic(songs) {
@@ -337,13 +282,13 @@ function startJob(id, bg = false) {
     const j = { at: Date.now(), head, res: [], done: 0, bg };
     j.finished = Promise.all(head.tracks.map((t, i) => lookUp(t, j).then((s) => { j.res[i] = s; j.done++; }))).then(() => {
       const v = view(j);
-      try { Deno.writeTextFileSync(listFile(id), JSON.stringify({ ...v, pending: false })); } catch (e) { log(`list ${id}: ${e.message}`); }
+      db.put("lists", id, { ...v, pending: false });
       loadKept();
       kept.set(id, v);
       ixDirty = true;
       loadCovers();
       covers.set(id, { arts: v.arts?.length === 4 ? v.arts : null, at: j.at });
-      saveCovers();
+      db.put("covers", id, covers.get(id));
       jobs.delete(id);
     });
     return j;
@@ -505,12 +450,7 @@ let kept = null; // pl.… -> the kept playlist (as served)
 function loadKept() {
   if (kept) return;
   kept = new Map();
-  try {
-    for (const e of Deno.readDirSync(`${stateDir}/lists`)) {
-      if (!e.name.endsWith(".json")) continue;
-      try { const v = JSON.parse(Deno.readTextFileSync(`${stateDir}/lists/${e.name}`)); kept.set(v.id, v); } catch { /* half-written */ }
-    }
-  } catch { /* none yet */ }
+  for (const [id, v] of db.all("lists")) kept.set(id, v);
 }
 
 let ix = null, ixAt = 0, ixDirty = true, ixCards = 0;

@@ -16,8 +16,8 @@ const store = {
 };
 async function api(what, params = {}) {
   const r = await fetch(`/api/${what}?${new URLSearchParams(params)}`);
-  // signed out (sign-in with Google is on, auth.js): to Google and back to this page
-  if (r.status === 401) { location.href = `/auth/login?next=${encodeURIComponent("/" + location.hash)}`; throw new Error("signing in"); }
+  // signed out (sign-in with Google by oauth2-proxy, compose.yaml): to Google and back to this page
+  if (r.status === 401) { location.href = `/oauth2/sign_in?rd=${encodeURIComponent("/" + location.hash)}`; throw new Error("signing in"); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
   return j;
@@ -1023,7 +1023,7 @@ const pages = {
       <p class="note" id="me"></p>`;
     api("me").then((m) => {
       const e = $("#me");
-      if (e && m.email) e.innerHTML = `Signed in as ${esc(m.email)}. <a href="/auth/logout">Sign out</a>`;
+      if (e && m.email) e.innerHTML = `Signed in as ${esc(m.email)}. <a href="/oauth2/sign_out?rd=%2F">Sign out</a>`;
     }).catch(() => {});
     const n = Object.keys(off.lists()).length;
     if (n && navigator.storage?.estimate) off.ready.then(() => navigator.storage.estimate()).then(({ usage, quota }) => {

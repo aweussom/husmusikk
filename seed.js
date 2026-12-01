@@ -1,12 +1,12 @@
 // The seed: songs the Pi has verified on YouTube Music (match.js), shipped with the repo so a new installation
 // doesn't have to make the same searches from its own home address. Only verified hits, keyed like
-// state/found.json (match.key: artist|title|length/5), no misses and no Apple playlists.
+// the database's "found" (match.key: artist|title|length/5), no misses and no Apple playlists.
 //
 //   seed/found.json.gz   { v: 1, at, songs: { key: [id, title, artist, artistId, album, albumId, len, art] } }
 //
-// Made on the server from its state/found.json:
-//   deno run --allow-read=./state --allow-write=./seed seed.js
-// read at start by explore.js loadSeed(). No dependencies: gzip is the platform's CompressionStream.
+// Made on the server from its state/husmusikk.db (in Docker: docker compose exec husmusikk deno run ... the same):
+//   deno run --allow-read=. --allow-write=./seed,./state seed.js
+// read at start by explore.js loadSeed(). gzip is the platform's CompressionStream.
 
 export const SEED = new URL("./seed/found.json.gz", import.meta.url);
 
@@ -22,10 +22,11 @@ export async function read(url = SEED) {
 }
 
 if (import.meta.main) {
-  const found = JSON.parse(await Deno.readTextFile("./state/found.json"));
-  // and the lookups not compacted into it yet (explore.js: found.log, one [key, value] per line)
-  const log = await Deno.readTextFile("./state/found.log").catch(() => "");
-  for (const line of log.split("\n")) { try { const [k, v] = JSON.parse(line); found[k] = v; } catch { /* blank or torn */ } }
+  // the song lookups in state/husmusikk.db (db.js)
+  const db = await import("./db.js");
+  db.open("./state");
+  const found = Object.fromEntries(db.all("found"));
+  db.close();
   const songs = Object.fromEntries(Object.entries(found).filter(([, v]) => v.s && !v.s.video).map(([k, v]) => [k, pack(v.s)]));
   const json = JSON.stringify({ v: 1, at: Date.now(), songs });
   await Deno.mkdir("./seed", { recursive: true });

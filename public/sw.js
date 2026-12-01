@@ -37,7 +37,7 @@ self.addEventListener("fetch", (e) => {
     }
     return;
   }
-  if (u.pathname.startsWith("/api/") || u.pathname.startsWith("/auth/")) return; // sign-in pages are never "the page"
+  if (u.pathname.startsWith("/api/") || u.pathname.startsWith("/oauth2/")) return; // sign-in pages are never "the page"
   if (u.pathname.startsWith("/stream/")) {
     if (songs.has(u.pathname) || !navigator.onLine) e.respondWith(fromSongs(e.request, u.pathname));
     return;

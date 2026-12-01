@@ -15,5 +15,5 @@ ENV HM_HOST=0.0.0.0 HM_PORT=8796 HM_STATE=./state
 EXPOSE 8796
 # the same narrow permissions as the systemd unit (deploy/husmusikk.service)
 CMD ["run", "--allow-net", \
-  "--allow-env=HM_PORT,HM_HOST,HM_LAN_PORT,HM_STATE,HM_HL,HM_GL,HM_CRAWL,HM_CRAWL_PER_DAY,HM_BREVO_KEY,HM_ALERT_TO,HM_ALERT_FROM,HM_SMTP_USER,HM_SMTP_PASS,HM_SMTP_HOST,HM_SMTP_PORT,HM_GOOGLE_CLIENT_ID,HM_GOOGLE_CLIENT_SECRET,HM_PUBLIC_URL,HM_ALLOW", \
+  "--allow-env=HM_PORT,HM_HOST,HM_LAN_PORT,HM_STATE,HM_HL,HM_GL,HM_CRAWL,HM_CRAWL_PER_DAY,HM_BREVO_KEY,HM_ALERT_TO,HM_ALERT_FROM,HM_SMTP_USER,HM_SMTP_PASS,HM_SMTP_HOST,HM_SMTP_PORT", \
   "--allow-sys=networkInterfaces", "--allow-read=.", "--allow-write=./state", "main.js"]

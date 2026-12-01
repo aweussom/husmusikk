@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 v=$(git describe --always --dirty 2>/dev/null || echo dev)
 [[ "$v" == *-dirty ]] && v="$v-$(date +%Y%m%d%H%M%S)"
 echo "$v" > version.txt
-tar czf - version.txt main.js yt.js music.js explore.js apple.js match.js search.js notify.js auth.js seed.js seed check.js deno.json public deploy test | ssh "$HOST" "mkdir -p $DIR && tar xzf - -C $DIR"
+tar czf - version.txt main.js yt.js music.js explore.js apple.js match.js search.js notify.js seed.js db.js seed check.js deno.json public deploy test | ssh "$HOST" "mkdir -p $DIR && tar xzf - -C $DIR"
 
 if [[ "${1:-}" == "--install" ]]; then
   ssh "$HOST" "sudo install -m 644 $DIR/deploy/husmusikk.service /etc/systemd/system/husmusikk.service \

@@ -2,3 +2,4 @@ state/
 node_modules/
 version.txt
 .env
+allowed-emails.txt

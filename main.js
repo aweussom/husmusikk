@@ -7,7 +7,7 @@ import * as m from "./music.js";
 import * as ex from "./explore.js";
 import * as match from "./match.js";
 import * as notify from "./notify.js";
-import * as auth from "./auth.js";
+import * as db from "./db.js";
 import { GENRES } from "./public/genres.js";
 
 const env = (k, d) => Deno.env.get(k) ?? d;
@@ -35,7 +35,6 @@ const VERSION = (await Deno.readTextFile(new URL("./version.txt", import.meta.ur
 yt.config.hl = env("HM_HL", "en");
 yt.config.gl = env("HM_GL", "NO");
 await Deno.mkdir(STATE, { recursive: true });
-auth.setup({ stateDir: STATE, log: yt.config.log });
 yt.config.stateFile = `${STATE}/visitor.json`;
 ex.setStateDir(STATE);
 await ex.loadSeed(); // songs verified elsewhere (seed/found.json.gz in the repo), so they aren't searched again
@@ -64,31 +63,14 @@ const inflight = new Map();
 // fresh answer is fetched behind it for the next time. Home and genres are also kept on disk across restarts.
 const AT_ONCE = /^(home|genre:|album:|artist:)/;
 const ON_DISK = /^(home|genre:)/;
-const PAGES = `${STATE}/pages.json`;
-try {
-  for (const [k, v] of Object.entries(JSON.parse(await Deno.readTextFile(PAGES)))) cache.set(k, v);
-} catch { /* first run */ }
-// at most once a minute, and on shutdown (the SD card: see explore.js found.log); beside, then renamed
-let pagesTimer = 0;
-function keepPages() {
-  if (!pagesTimer) pagesTimer = setTimeout(writePages, 60e3);
-}
-function writePages() {
-  if (!pagesTimer) return;
-  clearTimeout(pagesTimer);
-  pagesTimer = 0;
-  try {
-    Deno.writeTextFileSync(`${PAGES}.new`, JSON.stringify(Object.fromEntries([...cache].filter(([k]) => ON_DISK.test(k)))));
-    Deno.renameSync(`${PAGES}.new`, PAGES);
-  } catch (e) { log(`pages.json: ${e.message}`); }
-}
+for (const [k, v] of db.all("pages")) cache.set(k, v); // kept in state/husmusikk.db (db.js)
+const keepPage = (key) => db.put("pages", key, cache.get(key));
 // docker stop / systemctl stop: what's waiting goes to disk first (as PID 1 in a container, Deno would otherwise
 // ignore SIGTERM and be killed after 10 s)
 for (const sig of ["SIGTERM", "SIGINT"]) {
   try {
     Deno.addSignalListener(sig, () => {
-      ex.flush();
-      writePages();
+      db.close();
       log(`${sig}: saved, stopping`);
       Deno.exit(0);
     });
@@ -107,7 +89,7 @@ function fresh(key, ttl, fn, hit) {
   const p = fn().then((data) => {
     cache.set(key, { at: Date.now(), ttl, data });
     if (cache.size > 1000) for (const k of [...cache.keys()].slice(0, 200)) cache.delete(k);
-    if (ON_DISK.test(key)) keepPages();
+    if (ON_DISK.test(key)) keepPage(key);
     return data;
   }, (e) => {
     if (hit) { log(`${key}: serving stale (${e.message})`); return hit.data; }
@@ -334,9 +316,8 @@ async function handle(req, info) {
   const u = new URL(req.url);
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("no", { status: 405 });
   try {
-    const shut = await auth.gate(req, info, u); // sign-in with Google, when it's on (auth.js)
-    if (shut) return shut;
-    if (u.pathname === "/api/me") return json({ email: auth.who(req), signIn: auth.on() });
+    // who is signed in: oauth2-proxy says so through Caddy (compose.yaml); empty behind Tailscale (no sign-in)
+    if (u.pathname === "/api/me") return json({ email: req.headers.get("x-auth-request-email") || "" });
     const sm = /^\/stream\/([\w-]{11})$/.exec(u.pathname);
     if (sm) return await audio(req, sm[1]);
     const am = /^\/api\/(\w+)$/.exec(u.pathname);

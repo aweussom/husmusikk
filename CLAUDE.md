@@ -23,7 +23,7 @@ Read `TODONT.md` before proposing anything structural.
   `state/found.json`), shipped in the repo so a new installation doesn't search them again from its own address.
   Read at start (`explore.loadSeed`, never overrides the server's own lookups). **Refresh it now and then** (not every
   commit: it's ~2 MB at 14k songs, maybe ~14 MB at 100k, and each refresh stays in git history):
-  `deploy/deploy.sh`, then on the Pi `cd ~/husmusikk && ~/.deno/bin/deno run --allow-read=./state --allow-write=./seed seed.js`,
+  `deploy/deploy.sh`, then on the Pi `cd ~/husmusikk && ~/.deno/bin/deno run --allow-read=. --allow-write=./seed,./state seed.js`,
   then `scp radio-ai-9:husmusikk/seed/found.json.gz seed/` and commit. Documented only here (the owner's wish).
 - `notify.js`: mail to the owner, SMTP (TLS/STARTTLS, AUTH PLAIN, no dependencies) or Brevo's API (`deno task alert-test`); does nothing unless configured.
 - `check.js`: the live check. Run it on the Pi after any change to `yt.js` or `music.js`.
