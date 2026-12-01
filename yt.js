@@ -163,25 +163,33 @@ export function pickAudio(formats, prefer = "opus") {
 const streams = new Map();
 const pending = new Map();
 
-/** where to fetch a song's audio from, cached until shortly before its URL expires */
-export function stream(vid, { fresh = false } = {}) {
+/**
+ * where to fetch a song's audio from, cached until shortly before its URL expires. prefer: "opus" (WebM, the
+ * default) or "aac" (MP4: iPhone/Safari, and simple players); one player answer serves both.
+ */
+export async function stream(vid, { fresh = false, prefer = "opus" } = {}) {
+  const both = await streamsFor(vid, fresh);
+  return both[prefer] || both.opus;
+}
+function streamsFor(vid, fresh) {
   const hit = streams.get(vid);
   if (hit && !fresh && Date.now() < hit.until) return Promise.resolve(hit.stream);
   if (pending.has(vid)) return pending.get(vid);
   const p = (async () => {
     const t0 = Date.now();
     const { d, client, ua } = await askPlayers(vid);
-    const f = pickAudio(d.streamingData.adaptiveFormats);
-    if (!f) throw new YtError("No audio for this video", 404);
-    const expire = Number(new URL(f.url).searchParams.get("expire")) * 1000 || Date.now() + 3600e3;
-    const s = {
+    const make = (f) => f && {
       url: f.url, mime: f.mimeType.split(";")[0], size: Number(f.contentLength), itag: f.itag, ua, client,
       title: d.videoDetails?.title || "", len: Number(d.videoDetails?.lengthSeconds) || 0,
     };
-    streams.set(vid, { at: Date.now(), until: Math.min(expire - 10 * 60e3, Date.now() + 5 * 3600e3), stream: s });
+    const opus = make(pickAudio(d.streamingData.adaptiveFormats, "opus")), aac = make(pickAudio(d.streamingData.adaptiveFormats, "aac"));
+    if (!opus) throw new YtError("No audio for this video", 404);
+    const expire = Number(new URL(opus.url).searchParams.get("expire")) * 1000 || Date.now() + 3600e3;
+    const both = { opus, aac };
+    streams.set(vid, { at: Date.now(), until: Math.min(expire - 10 * 60e3, Date.now() + 5 * 3600e3), stream: both });
     if (streams.size > 500) for (const [k, v] of streams) if (Date.now() > v.until || streams.size > 400) streams.delete(k);
-    config.log(`player ${vid} ${client} itag ${f.itag} in ${Date.now() - t0} ms`);
-    return s;
+    config.log(`player ${vid} ${client} itag ${opus.itag}/${aac?.itag} in ${Date.now() - t0} ms`);
+    return both;
   })().finally(() => pending.delete(vid));
   pending.set(vid, p);
   return p;

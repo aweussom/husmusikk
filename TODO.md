@@ -17,8 +17,10 @@
 - **Karaoke for the Sing lists**: Apple's Sing is vocal reduction + timed lyrics in Apple's player; ours plays
   YouTube Music's recording. Options to measure: synced lyrics (LRCLIB) and a voice-down switch.
 
-- **Try it on the phone**: install to the home screen, a screen-off session of an hour or more, track changes
-  while locked, Bluetooth/headset buttons.
+- **Try it on the phones** (Android, and the iPhone from Safari → Add to Home Screen): a locked-screen session of an
+  hour or more, track changes while locked, Bluetooth/headset buttons, the silent switch on the iPhone. The
+  lock-screen recipe (plain `<audio>`, `navigator.audioSession.type = "playback"`, play on when the page comes back
+  if the system paused it) is TommyTube's and i-want-sangkor's, and neither has confirmed it on an iPhone either.
 - **Music videos on albums**: some album tracks are the music video's id (OMV, e.g. "Take on Me"
   `djV11Xbc914`), so they play the video's sound (intros, endings). YouTube Music swaps in the song's own
   recording (ATV); find where its `next` answer names the counterpart and use that.

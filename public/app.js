@@ -207,7 +207,7 @@ function load(autoplay) {
   audio.src = `/stream/${s.id}`;
   if (autoplay) {
     P.resumeAt = 0;
-    audio.play().catch(() => {});
+    start();
     lib.played(s);
   }
   saveQueue();
@@ -228,11 +228,27 @@ function prev() {
   P.i--;
   load(true);
 }
+// Locked screens (the recipe from TommyTube and i-want-sangkor; neither confirmed on a real iPhone yet):
+// plain <audio> only, no Web Audio (iOS can cut an AudioContext when the screen locks); Safari's audio session
+// says "playback" (music: background play, the silent switch doesn't mute); and when the page comes back and
+// the system paused us, play on. P.wanted is the listener's own play/pause, so a pause they made is never undone.
+function start() {
+  P.wanted = true;
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch { /* not Safari */ }
+  audio.play().catch(() => {});
+}
+function stop() {
+  P.wanted = false;
+  audio.pause();
+}
 function toggle() {
   if (!cur()) return;
   if (!P.loaded) load(false);
-  audio.paused ? audio.play().catch(() => {}) : audio.pause();
+  audio.paused ? start() : stop();
 }
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && P.wanted && audio.paused && !audio.ended && cur()) audio.play().catch(() => {});
+});
 function jump(i) { P.i = i; load(true); }
 function playNextUp(s) { P.queue.splice(P.i + 1, 0, slim(s)); saveQueue(); paintQueue(); prepareNext(); toast("Plays next"); }
 function addToQueue(s) { P.queue.push(slim(s)); saveQueue(); paintQueue(); toast("Added to the queue"); }
@@ -288,7 +304,7 @@ function position() {
 if (ms) {
   const on = (a, f) => { try { ms.setActionHandler(a, f); } catch { /* unsupported */ } };
   on("play", () => toggle());
-  on("pause", () => audio.pause());
+  on("pause", () => stop());
   on("nexttrack", () => next());
   on("previoustrack", () => prev());
   on("seekto", (d) => { audio.currentTime = d.seekTime; position(); });

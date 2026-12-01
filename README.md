@@ -38,7 +38,10 @@ keeps the server off the open internet. **There is no login**: don't expose it p
    those to match). It runs at low priority with a 300 MB memory cap, so it doesn't disturb anything else.
 5. **HTTPS on your tailnet only**: `sudo tailscale serve --bg --https=8444 http://127.0.0.1:8796`.
    The address is then `https://<machine>.<tailnet>.ts.net:8444`.
-6. **On the phone**: the Tailscale app, signed in to the same tailnet, with **Use Tailscale DNS** on. Open the
+6. **On the home network** (optional): `HM_LAN_PORT=8444` also serves plain HTTP on the LAN, handy for players
+   that only take a URL. An installable app, its service worker and lock-screen controls need HTTPS, so phones
+   should use the Tailscale address.
+7. **On the phone**: the Tailscale app, signed in to the same tailnet, with **Use Tailscale DNS** on. Open the
    address in Chrome → menu → **Add to Home screen** → **Install**.
 
 `deploy/deploy.sh` does 2, 4 and 5 over ssh from a development machine:
@@ -56,7 +59,8 @@ On the server: `journalctl -u husmusikk -f`, `systemctl restart husmusikk`.
 |---|---|---|
 | `HM_GL` | `NO` | country (YouTube Music answers, Apple Music storefront) |
 | `HM_HL` | `en` | language of YouTube Music's answers |
-| `HM_PORT`, `HM_HOST` | `8796`, `127.0.0.1` | where it listens; keep it on localhost behind the HTTPS proxy |
+| `HM_PORT`, `HM_HOST` | `8796`, `127.0.0.1` | where it listens for the HTTPS proxy; keep it on localhost |
+| `HM_LAN_PORT` | `0` (off) | also plain HTTP on this port of every LAN address, e.g. `8444` to match the HTTPS port |
 | `HM_STATE` | `./state` | what it keeps: visitor identity, verified songs, checked playlists, covers, pages |
 
 ### Develop
@@ -95,8 +99,22 @@ dropped, and why; `TODO.md` what's next.
 | `GET /api/radio?v=<id>&artist=&title=` or `?artist=` | `[song]`: a station from Apple's similar artists |
 | `GET /api/radio?list=RDEM…` | `[song]`: YouTube Music's own artist radio/shuffle |
 | `GET /api/prepare?v=<id>` | looks the stream up ahead of time |
-| `GET /stream/<id>` | the audio (Opus/WebM, AAC/MP4 fallback), byte ranges |
+| `GET /stream/<id>` | the audio, byte ranges; AAC/MP4 for iPhone and Safari, Opus/WebM otherwise; `?f=aac` or `?f=opus` to choose |
 | `GET /api/health` | |
+
+## Milestones
+
+Times are Europe/Oslo, from the commits.
+
+- **2026-12-01 12:18** — First version, running on a Pi at home: TubeHaus' YouTube engine; Apple Music's charts,
+  editorial playlists, genres and Sing lists, every song verified on YouTube Music; checked playlists kept on the
+  Pi and walked in the background; album-mosaic covers; likes, dislikes and your own playlists; published on GitHub.
+- **2026-12-01 12:30** — Search from the Pi's own index (folding, aliases, misspellings), a nightly crawl of every
+  genre; radio built from Apple's similar artists instead of YouTube's; a song survives a server restart.
+- **2026-12-01 12:52** — Suggestions while typing: genres, artists, playlists and songs, with pictures.
+- **2026-12-01 12:57** — Artist pages: popular songs expand from 5 to all, one version of each (studio before live).
+- **2026-12-01 13:05** — The home network on the same port as Tailscale (8444), AAC for iPhone, several listeners
+  at once, and a lock-screen recipe for iPhone (still to be confirmed on a real one).
 
 ## License
 

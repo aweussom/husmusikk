@@ -31,8 +31,11 @@ Read `TODONT.md` before proposing anything structural.
   2026); a row's kind comes from `pageType` / `musicVideoType` / the presence of a `videoId`, and credits
   from which runs link to `UC…` (artist) or `MPRE…` (album). Texts like "Song • …" are localized.
 - Songs come from the songs-filtered search (`params` in `main.js`): unfiltered rows often lack the artist.
-- The server binds `127.0.0.1` and is reached only through `tailscale serve` (tailnet only). There is no
-  login: don't expose it with Funnel or a router port without adding one.
+- The server binds `127.0.0.1:8796` for `tailscale serve` (HTTPS :8444 on the tailnet) and, with `HM_LAN_PORT=8444`,
+  plain HTTP on the same port number on every LAN address (found at start; the owner wants one port to remember).
+  There is no login: home network and tailnet only. Don't expose it with Funnel or a router port without adding one.
+- **Format per player**: AAC (MP4) for iPhone/iPad/Safari, Opus (WebM) for the rest; `?f=aac|opus` on `/stream/<id>`
+  decides for anything else (the kitchen radio). One player answer serves both (`yt.stream`).
 
 - **Apple first, YouTube Music fills gaps** (the owner: "YouTube is a mess"). The page never names a source.
 - **Nothing from Apple is shown unverified** (owner rule, see TODONT). Apple artwork is never shown (owner).

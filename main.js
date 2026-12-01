@@ -11,6 +11,20 @@ import { GENRES } from "./public/genres.js";
 const env = (k, d) => Deno.env.get(k) ?? d;
 const PORT = Number(env("HM_PORT", "8796"));
 const HOST = env("HM_HOST", "127.0.0.1");
+// Also plain HTTP on the home network, on this port of every LAN address (found at start: the address may come
+// from DHCP). The same number as tailscale serve's HTTPS port, which only holds the Tailscale address (the owner:
+// "both on the same port"). 0 = not on the LAN.
+const LAN_PORT = Number(env("HM_LAN_PORT", "0"));
+function lanAddresses() {
+  try {
+    return Deno.networkInterfaces()
+      .filter((i) => i.family === "IPv4" && !i.address.startsWith("127.") && !/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(i.address))
+      .map((i) => i.address);
+  } catch (e) {
+    log(`LAN addresses: ${e.message}`);
+    return [];
+  }
+}
 const STATE = env("HM_STATE", "./state");
 const PUBLIC = new URL("./public/", import.meta.url);
 yt.config.hl = env("HM_HL", "en");
@@ -195,9 +209,21 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 });
 
 // ---------------------------------------------------------------- audio
+/**
+ * Which format a player gets: ?f=aac|opus when it says; else AAC (MP4) for iPhone/iPad and Safari, which can't be
+ * counted on for Opus in WebM; Opus for everyone else.
+ */
+function formatFor(req) {
+  const f = new URL(req.url).searchParams.get("f");
+  if (f === "aac" || f === "opus") return f;
+  const ua = req.headers.get("user-agent") || "";
+  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome|Chromium|Edg|Firefox/.test(ua)) ? "aac" : "opus";
+}
+
 async function audio(req, vid) {
+  const prefer = formatFor(req);
   for (let attempt = 0; attempt < 2; attempt++) {
-    const s = await yt.stream(vid, { fresh: attempt > 0 });
+    const s = await yt.stream(vid, { fresh: attempt > 0, prefer });
     const range = yt.byteRange(req.headers.get("range"), s.size);
     if (range === false) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${s.size}` } });
     const { start, end } = range || { start: 0, end: s.size - 1 };
@@ -290,4 +316,10 @@ if (import.meta.main) {
   setTimeout(() => crawl(), 2 * MIN);
   nightly();
   Deno.serve({ port: PORT, hostname: HOST, onListen: ({ hostname, port }) => log(`husmusikk on http://${hostname}:${port} (gl=${yt.config.gl})`) }, handle);
+  if (LAN_PORT) {
+    for (const a of lanAddresses()) {
+      try { Deno.serve({ port: LAN_PORT, hostname: a, onListen: ({ hostname, port }) => log(`also on http://${hostname}:${port}`) }, handle); }
+      catch (e) { log(`LAN ${a}:${LAN_PORT}: ${e.message}`); }
+    }
+  }
 }
