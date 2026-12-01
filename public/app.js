@@ -247,7 +247,8 @@ function next(auto = false) {
   if (!auto) toast("End of the queue");
 }
 function prev() {
-  if (audio.currentTime > 3 || P.i <= 0) { audio.currentTime = 0; return; }
+  // more than 3 s in: back to the start of this song; within 3 s, a second press goes to the previous one
+  if (audio.currentTime > 3 || P.i <= 0) { audio.currentTime = 0; position(); return; }
   P.i--;
   load(true);
 }
