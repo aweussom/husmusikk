@@ -297,6 +297,10 @@ form.name input:focus { box-shadow: 0 0 0 2px var(--accent); }
   .tiles { grid-template-columns: repeat(4, 1fr); }
   .quick { grid-template-columns: repeat(3, 1fr); }
   #player > * { max-width: 560px; margin-left: auto; margin-right: auto; }
+  /* the action sheet: a bottom sheet on a phone, a centred dialog on a wide screen */
+  #sheet { align-items: center; justify-content: center; }
+  #sheet-box { width: min(420px, calc(100% - 32px)); border-radius: 12px; padding-bottom: 8px; }
+  #sheet-box button.item:hover { background: #ffffff0f; }
 }
 .more-btn { display: block; margin: 10px 0 4px; height: 32px; padding: 0 16px; border-radius: 16px; border: 1px solid var(--fg3); font-size: 13px; font-weight: 700; color: var(--fg); }
 .more-btn:active { background: #ffffff14; }
