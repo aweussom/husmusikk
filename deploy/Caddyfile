@@ -4,6 +4,14 @@
 # Sign-in with Google is oauth2-proxy's (the usual Caddy recipe: forward_auth to /oauth2/auth). Signed out, the page
 # goes to Google's sign-in; /api and /stream answer 401 instead (the page then goes there itself, app.js api()).
 # The page's own files stay open: they are the public repo, and a Home Screen app installs and starts offline.
+#
+# TT_ACME_DNS (optional, .env): the certificate by a DNS challenge instead, for an ISP that blocks incoming 80 and
+# 443; e.g. "acme_dns duckdns <token>" (deploy/Dockerfile.caddy has the module). Then any port can be forwarded to
+# 443 here (TT_PUBLIC_URL with that port); Caddy matches the name whatever the port.
+{
+	{$TT_ACME_DNS}
+}
+
 {$TT_SITE} {
 	# only oauth2-proxy says who someone is
 	request_header -X-Auth-Request-Email

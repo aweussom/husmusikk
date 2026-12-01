@@ -8,13 +8,18 @@
 #   tommytube     the server; its state (tommytube.db) in ./state
 services:
   caddy:
-    image: caddy:2
+    # Caddy with the DuckDNS module (deploy/Dockerfile.caddy), for a certificate by DNS challenge (TT_ACME_DNS)
+    build:
+      context: deploy
+      dockerfile: Dockerfile.caddy
+    image: tommytube-caddy
     restart: unless-stopped
     ports:
       - "${TT_HTTP_BIND:-80}:80"
       - "${TT_HTTPS_BIND:-443}:443"
     environment:
       TT_SITE: ${TT_SITE:?set TT_SITE in .env}
+      TT_ACME_DNS: ${TT_ACME_DNS:-}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
