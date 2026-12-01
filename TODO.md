@@ -7,6 +7,12 @@
   one file in a hidden folder on the owner's own Drive, merged entry by entry with timestamps (newest wins, a
   removal keeps its stamp). Covers likes, dislikes, own playlists, saved lists. Needs the Tailscale address added
   as an Authorized JavaScript origin on the OAuth client, and the client id as a setting for others.
+- **Docker, for others (and future-me)**: a `Dockerfile` on `denoland/deno` (arm64 exists, so the Pi works) with
+  the narrow `--allow-*` flags in `CMD`, and a `compose.yaml` with `state/` as a volume and the secrets as
+  `env_file`. The radio-ai-9 install stays on systemd. Snags: the LAN listener reads the host's network cards
+  (`Deno.networkInterfaces`), which a container doesn't see, so either `network_mode: host` or a setting for the
+  LAN address (`HM_LAN_HOST`). Tailscale serve stays on the host. The YouTube wall is about the home IP, same in
+  or out of Docker. Add a README section "Run it in Docker" next to the systemd one.
 - **Search, next steps**: the Pi's own index (`search.js`, from tabtabtab) is live and merged with YouTube Music's.
   Suggestions while typing come from it too (`localSuggest`). Still open: artist pictures in the index,
   more aliases as gaps show up (`ALIASES` in `search.js`), and Apple's own search for artists/playlists the crawl
