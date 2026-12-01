@@ -33,7 +33,9 @@
   unused); Safari doesn't say Wi-Fi vs mobile, so the listener starts it. Size: AAC ~128 kbps ≈ 4 MB a song,
   ~400 MB for a 100-song list. Pair with the Pi's disk cache (below) so phone, Mac and kitchen don't each ask
   YouTube, and pace the Pi's fetches. Same HTTPS + Home Screen ground as the Drive sync.
-- **Move to Docker on 9c98 (172.16.172.2), open to the internet** (decided 2026-12-01: through Tailscale a phone
+- **Done 2026-12-01 ~23:15, live at `https://tommytube.duckdns.org:8443`. Left from the move:** the kitchen radio's
+  shortcut to the new address (it signs in once); TT_SMTP mail tested from 9c98 (`docker compose exec tommytube deno task alert-test`).
+  History: **Move to Docker on 9c98 (172.16.172.2), open to the internet** (decided 2026-12-01: through Tailscale a phone
   away from home went via the Helsinki relay, and a song could take longer to start than to play). Built and
   tested on the workstation the same day: `Dockerfile`, `compose.yaml` (Caddy + TommyTube), sign-in with Google
   (`auth.js`), `TT_CRAWL=off` for a second install. Left: a Google OAuth client (Web application, redirect URIs

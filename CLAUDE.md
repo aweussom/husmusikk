@@ -67,13 +67,16 @@ Read `TODONT.md` before proposing anything structural.
 - **Nothing from Apple is shown unverified** (owner rule, see TODONT). Apple artwork is never shown (owner).
 - **Answer at once, refresh behind**: home/genre/album/artist answers and kept Apple lists are served even when old;
   the fresh one is fetched in the background. State on disk: `state/tommytube.db` (`db.js`).
+- **Where it runs** (2026-12-01): 9c98 (172.16.172.2, Pi 4, Docker compose in `~/tommytube`),
+  `https://tommytube.duckdns.org:8443`: the ISP blocks incoming 80/443, so the router forwards 8443 to 9c98's 443
+  and the certificate comes by DNS challenge (TODONT). radio-ai-9's old systemd install is stopped and disabled.
+  Deploy: `ssh 172.16.172.2 'cd ~/tommytube && git pull && TT_VERSION=$(git describe --always --dirty) docker compose up -d --build'`
+  (commit and push first). `deploy/deploy.sh` is the old Pi/systemd way.
 - **Open to the internet only behind oauth2-proxy** (Docker: `compose.yaml`, `deploy/Caddyfile`): Caddy's
   `forward_auth` asks oauth2-proxy first; `/api/*` and `/stream/*` are never served signed out, or the house
   becomes an open YouTube proxy. The page's own files stay open (public repo; a Home Screen app installs and its
   offline copy starts). The app trusts `X-Auth-Request-Email` only because Caddy strips it from requests and sets
-  it from oauth2-proxy. `sw.js` never treats `/oauth2/*` or a redirected answer as the page. Two installs: radio-ai-9 (systemd,
-  Tailscale, sign-in off) until the move to 9c98 (Docker, `tommytube.duckdns.org`); `deploy.sh` is the Pi's.
-
+  it from oauth2-proxy. `sw.js` never treats `/oauth2/*` or a redirected answer as the page. 
 ## When YouTube breaks it
 
 1. `deno task check` on the Pi says which step fails.

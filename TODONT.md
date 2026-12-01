@@ -134,3 +134,13 @@ IOS_PRODUCER → ANDROID_VR, plain URLs, no PO token) that TubeHaus worked out a
 defaults may need PO tokens or other clients, and swapping it in would mean chasing YouTube's changes on a second
 front. The owner: borrow from TubeHaus as far as possible instead. `yt.js` stays a port of TubeHaus' engine, and
 `.github/workflows/tubehaus-watch.yml` opens an issue when TubeHaus changes it.
+
+## Let's Encrypt through ports 80/443 at home
+
+**Verdict: blocked by the ISP (2026-12-01).** With the router (EdgeRouter Lite) forwarding 80 and 443 to 9c98,
+Let's Encrypt got "Timeout during connect" on both, the router's counters didn't move during its attempts, and
+tcpdump on 9c98 saw nothing arrive; high ports (the radio Pis' 448/449) do get through. Instead: the certificate by
+DNS challenge at DuckDNS (`deploy/Dockerfile.caddy`, `TT_ACME_DNS`), and port 8443 forwarded to 9c98's 443:
+`https://tommytube.duckdns.org:8443`. Obtained at the first try. (Also tripped on: the port 80 rule pointed at
+172.17.162.2 instead of 172.16.172.2.) Cloudflare Tunnel would avoid the port in the address but needs a domain on
+Cloudflare and puts a third party in the audio path; not needed while 8443 works.

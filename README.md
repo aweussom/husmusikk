@@ -200,6 +200,8 @@ Times are Europe/Oslo, from the commits.
 - **2026-12-01 22:20** — The server built from standard parts: oauth2-proxy for sign-in, SQLite for its state,
   Hono, nodemailer and MiniSearch; kinder to the SD card. A daily check tells when TubeHaus' YouTube code moves.
 - **2026-12-01 22:30** — Renamed from Husmusikk to TommyTube, after its address (`tommytube.duckdns.org`).
+- **2026-12-01 23:15** — Live on the internet: a Pi 4 at home in Docker, a real certificate, sign-in with Google for
+  the family; phones reach the house directly instead of through Tailscale's relays.
 
 ## License
 
