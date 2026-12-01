@@ -45,8 +45,14 @@ keeps the server off the open internet. **There is no login**: don't expose it p
 7. **On the phones**: the Tailscale app, signed in to the same tailnet, with **Use Tailscale DNS** on. Then:
    - **Android**: open the address in Chrome → menu → **Add to Home screen** → **Install**.
    - **iPhone**: open the address in Safari → Share → **Add to Home Screen**. iPhones get AAC instead of Opus,
-     automatically. Playing on with the screen locked is not yet confirmed on a real iPhone.
+     automatically; it plays on with the screen locked, with previous/next on the lock screen.
    - **A browser at home** (a kiosk, a laptop): the LAN address from step 6 is enough.
+
+   If the phone can't open the address: switch Tailscale off and on in its app. If the Pi also has a **Funnel**
+   (another app on 443), public DNS answers its name with Funnel's internet addresses, which don't carry the
+   tailnet-only port; the phone has to ask Tailscale's DNS. Away from home the phone may reach the Pi only through
+   one of Tailscale's relays (`tailscale ping <phone>` on the Pi says "via DERP"); it plays, but a song takes
+   longer to start.
 
 8. **Mail when YouTube walls** (optional): the first sign of a bot wall pauses the background for 24 h and mails
    you. Put the settings in `/etc/husmusikk.env` (root-only, `chmod 600`; the unit reads it), restart, and test:
@@ -98,6 +104,10 @@ dropped, and why; `TODO.md` what's next.
 - In the player: ⊕ add to a playlist (✓ when it's on one already; the suggested name is the list you're playing
   from), 👎 dislike (skipped, never played again), ♡ like.
 - `⋯` on any song: add to playlist, play next, add to queue, start radio, go to album/artist, like, dislike.
+- Previous (in the app and on the lock screen): back to the start of the song; pressed again within 3 s, the
+  song before.
+- Open pages update themselves after a deploy, at the next pause (never mid-song), and carry on from the same
+  place. The build a page runs is at the bottom of Library.
 - Likes, dislikes, playlists and history are kept in each browser (localStorage), so each device has its own
   library for now; syncing them through your own Google Drive is planned (`TODO.md`).
 
@@ -115,7 +125,8 @@ dropped, and why; `TODO.md` what's next.
 | `GET /api/radio?list=RDEM…` | `[song]`: YouTube Music's own artist radio/shuffle |
 | `GET /api/prepare?v=<id>` | looks the stream up ahead of time |
 | `GET /stream/<id>` | the audio, byte ranges; AAC/MP4 for iPhone and Safari, Opus/WebM otherwise; `?f=aac` or `?f=opus` to choose |
-| `GET /api/health` | |
+| `GET /api/version?have=<build>` | `{version}`: the Pi's build (`git describe` at deploy); `have` tells it the page's |
+| `GET /api/health` | `{ok, version, clients, up, cached, walk}`; `clients`: the pages seen in 24 h with their build |
 
 ## Milestones
 
@@ -135,6 +146,8 @@ Times are Europe/Oslo, from the commits.
 - **2026-12-01 14:30** — Mail on a YouTube wall (Gmail over SMTP, or Brevo); the verified songs ship as a seed file.
 - **2026-12-01 16:15** — Confirmed on a real iPhone: plays with the screen off. The lock screen gets next/previous
   track instead of ±10 s, and a station starts on the tap even when the Pi takes seconds to build it.
+- **2026-12-01 16:26** — Open pages update themselves after a deploy (at the next pause, never mid-song), and the
+  Pi knows which build every phone, browser and kitchen radio out there is running.
 
 ## License
 
