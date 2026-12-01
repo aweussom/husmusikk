@@ -7,6 +7,7 @@ import * as m from "./music.js";
 import * as A from "./apple.js";
 import * as match from "./match.js";
 import * as S from "./search.js";
+import * as seed from "./seed.js";
 import { FAMILIES, GENRES } from "./public/genres.js";
 
 const log = (...a) => yt.config.log(...a);
@@ -125,6 +126,15 @@ function loadFound() {
       if (now - v.at < (v.s ? FOUND_DAYS : MISS_DAYS) * 24 * HOUR) found.set(k, v);
     }
   } catch { /* first run */ }
+}
+/** the repo's seed (seed.js): verified songs this server hasn't looked up itself are added; its own always win */
+export async function loadSeed() {
+  loadFound();
+  try {
+    let n = 0;
+    for (const [k, v] of Object.entries(await seed.read())) if (!found.has(k)) { found.set(k, v); n++; }
+    if (n) { ixDirty = true; log(`seed: ${n} verified songs added from seed/found.json.gz`); }
+  } catch (e) { log(`seed: ${e.message}`); }
 }
 function saveFound() {
   if (dirty) return;

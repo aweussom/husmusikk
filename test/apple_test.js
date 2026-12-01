@@ -76,3 +76,9 @@ test("one version each: live dropped when a studio version is there, other versi
   ]).map((x) => x.id);
   assert.deepEqual(got, ["1", "4", "3", "6", "7", "8", "10"]);
 });
+
+test("seed: a verified song packs and unpacks unchanged", async () => {
+  const { pack, unpack } = await import("../seed.js");
+  const s = { id: "HzdD8kbDzZA", title: "Take on Me", artist: "a-ha", artistId: "UCx00XxqRCfPS6zaTzRm3H2A", album: "Hunting High and Low", albumId: "MPREb_x", len: 226, art: "https://lh3.googleusercontent.com/x=w226-h226-l90-rj", video: false };
+  assert.deepEqual(unpack(pack(s)), s);
+});
