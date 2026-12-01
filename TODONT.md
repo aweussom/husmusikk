@@ -121,3 +121,7 @@ be saved somewhere to survive a restart, which was the actual problem, and the a
 fixed that. An SQLite *file* with WAL would write only changed pages too, but every access is by key, which a
 `Map` does, and it would be the first dependency (`node:sqlite`/jsr) in a deliberately dependency-free server.
 Revisit if search or filtering ever needs real queries.
+**Update 2026-12-01 (reversed):** the "first dependency" argument is gone: the owner wants the server built the
+standard way, not dependency-free (CLAUDE.md Conventions). SQLite *on disk* (WAL) is the standard answer for this
+kind of state, and `found.log` is a home-made write-ahead log. Planned: TODO.md "Standard parts", item 2. Still
+not "SQLite in RAM": the RAM part was never the problem.
