@@ -83,11 +83,13 @@ const api = {
     }).catch(() => empty);
     return mergeSearch(query, y, ex.localSearch(query, pageCards()));
   },
-  suggest(q) {
-    const input = (q.get("q") || "").trim().slice(0, 100);
-    if (!input) return [];
-    return cached(`suggest:${input.toLowerCase()}`, 60 * MIN, async () =>
-      m.suggestions(await yt.call("music/get_search_suggestions", { input }, { music: true })));
+  /** while typing: { things: [genre/artist/playlist/song from the Pi's index], words: [YouTube Music's suggestions] } */
+  async suggest(q) {
+    const raw = (q.get("q") || "").slice(0, 100), input = raw.trim();
+    if (!input) return { things: [], words: [] };
+    const words = await cached(`suggest:${input.toLowerCase()}`, 60 * MIN, async () =>
+      m.suggestions(await yt.call("music/get_search_suggestions", { input }, { music: true }))).catch(() => []);
+    return { things: ex.dressCards(ex.localSuggest(raw, pageCards())), words };
   },
   album(q) {
     const id = q.get("id") || "";

@@ -1,7 +1,7 @@
 # TODO
 
 - **Search, next steps**: the Pi's own index (`search.js`, from tabtabtab) is live and merged with YouTube Music's.
-  Still open: suggestions while typing from the index (now YouTube's only), artists in the index (with pictures),
+  Suggestions while typing come from it too (`localSuggest`). Still open: artist pictures in the index,
   more aliases as gaps show up (`ALIASES` in `search.js`), and Apple's own search for artists/playlists the crawl
   hasn't reached.
 - **Agentry as a second opinion** (`C:\devel\aweussom\python\agentry`, OpenAI-compatible on :8765, the Pi may

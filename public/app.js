@@ -804,17 +804,37 @@ q.addEventListener("input", () => {
   if (!v) { sug.hidden = true; return; }
   sugTimer = setTimeout(async () => {
     const seq = ++sugSeq;
-    const list = await api("suggest", { q: v }).catch(() => []);
+    const r = await api("suggest", { q: q.value }).catch(() => ({ things: [], words: [] }));
     if (seq !== sugSeq || q.value.trim() !== v) return;
-    sug.innerHTML = list.slice(0, 7).map((s) => `<li role="option">${esc(s)}</li>`).join("");
-    sug.hidden = !list.length || document.activeElement !== q;
+    sugThings = r.things || [];
+    const kindName = { genre: "Genre", artist: "Artist", playlist: "Playlist", album: "Album", song: "Song" };
+    const thumb = (c) => c.kind === "genre" ? `<span class="drawn f${GENRES[c.id]?.fi ?? 0}"></span>`
+      : c.kind === "artist" && !c.art ? `<span class="liked-art person">${icon("person")}</span>` : cover(c);
+    sug.innerHTML = sugThings.map((c, i) => `<li role="option" class="thing ${esc(c.kind)}" data-i="${i}">${thumb(c)}
+        <span class="meta"><b>${esc(c.title)}</b><small>${esc(c.kind === "song" ? `Song • ${c.artist}` : c.kind === "artist" ? c.sub : `${kindName[c.kind]}${c.sub ? ` • ${c.sub}` : ""}`)}</small></span></li>`).join("")
+      + (r.words || []).slice(0, Math.max(3, 8 - sugThings.length)).map((s) => `<li role="option" class="word">${icon("search")}<span>${esc(s)}</span></li>`).join("");
+    sug.hidden = !sug.children.length || document.activeElement !== q;
   }, 160);
 });
+let sugThings = [];
 sug.addEventListener("pointerdown", (e) => {
   const li = e.target.closest("li");
   if (!li) return;
   e.preventDefault();
-  q.value = li.textContent;
+  sug.hidden = true;
+  if (li.classList.contains("thing")) {
+    // a thing goes straight to itself; the query is remembered like a search
+    const c = sugThings[+li.dataset.i];
+    if (!c) return;
+    lib.searched(q.value.trim());
+    q.blur();
+    if (c.kind === "song") playRadio(c);
+    else if (c.kind === "artist") go(`#/artist/${c.id}`);
+    else if (c.kind === "genre") go(`#/genre/${c.id}`);
+    else go(`#/album/${c.id}`);
+    return;
+  }
+  q.value = li.textContent.trim();
   $("#search").requestSubmit();
 });
 q.addEventListener("blur", () => setTimeout(() => (sug.hidden = true), 150));

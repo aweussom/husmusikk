@@ -12,6 +12,7 @@ export function fold(s) {
     .replace(/oe/g, "o").replace(/ae/g, "a").replace(/aa/g, "a")
     .normalize("NFD").replace(/\p{M}/gu, "")
     .replace(/['’`´]/g, "") // "Today’s" is one word
+    .replace(/(\p{L})-(?=\p{L})/gu, "$1") // and so are "a-ha", "Jay-Z", "Hip-Hop"
     .replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
 }
 const tokens = (s) => fold(s).split(" ").filter((t) => t.length >= 2 || /\d/.test(t));
@@ -101,22 +102,25 @@ function nearest(ix, t) {
  * docs matching every word come first (cover = share of words matched). A word nothing knows is replaced by the
  * nearest known word and reported as `corrected`.
  */
-export function find(ix, query, { limit = 60 } = {}) {
+export function find(ix, query, { limit = 60, typing = false } = {}) {
   let q = tokens(query);
   if (!q.length) return { hits: [], corrected: "" };
   let corrected = "";
-  q = q.map((t) => {
-    if (ix.post.has(t) || prefixed(ix, t).length) return t;
+  // while typing, the last word is half a word: always a prefix, never corrected
+  const open = typing && !/\s$/.test(query) ? q.length - 1 : -1;
+  q = q.map((t, i) => {
+    if (i === open || ix.post.has(t) || prefixed(ix, t).length) return t;
     const near = nearest(ix, t);
     if (near) corrected = corrected || near;
     return near || t;
   });
   if (corrected) corrected = q.join(" ");
   const score = new Map(); // doc -> { s, n }
-  for (const qt of q) {
+  for (const [i, qt] of q.entries()) {
     const best = new Map();
-    // a known word matches as itself ("jul" isn't "julian"); an unknown one as the start of longer words ("molde…")
-    for (const t of ix.post.has(qt) ? [qt] : prefixed(ix, qt)) {
+    // a known word matches as itself ("jul" isn't "julian"); an unknown one, or the word being typed, as the start
+    // of longer words ("molde…")
+    for (const t of ix.post.has(qt) && i !== open ? [qt] : prefixed(ix, qt)) {
       const bonus = t === qt ? 1 : t.length - qt.length <= 3 ? 0.6 : 0.35;
       const idf = ix.idf.get(t) || 0.5;
       for (const [d, w] of ix.post.get(t) || []) {

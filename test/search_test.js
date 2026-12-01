@@ -14,9 +14,11 @@ const ix = S.build([
 ]);
 const ids = (q) => S.find(ix, q).hits.map((h) => h.doc.item.id);
 
-test("fold: Norwegian letters and accents", () => {
+test("fold: Norwegian letters and accents, hyphens inside words", () => {
+  assert.equal(S.fold("a-ha"), "aha");
+  assert.equal(S.fold("Jay-Z - Hip-Hop"), "jayz hiphop");
   assert.equal(S.fold("Blåbær Øl"), "blabar ol");
-  assert.equal(S.fold("Bråten-Berg, Beyoncé!"), "braten berg beyonce");
+  assert.equal(S.fold("Bråten-Berg, Beyoncé!"), "bratenberg beyonce");
 });
 
 test("words: every word matched comes first; artist and title both count", () => {
@@ -35,6 +37,13 @@ test("apostrophes: Today’s is one word", () => {
   const r = S.find(ix2, "todays hits");
   assert.equal(r.corrected, "");
   assert.equal(r.hits[0].doc.item.id, "p");
+});
+
+test("typing: the last word is a prefix even when it's a whole word, and isn't corrected", () => {
+  const ix2 = S.build([song("x", "Substitution", "Julian Perretta"), song("y", "Redder julen", "McMartii")]);
+  assert.deepEqual(S.find(ix2, "jul", { typing: true }).hits.map((h) => h.doc.item.id).sort(), ["x", "y"]);
+  assert.equal(S.find(ix, "moldest", { typing: true }).corrected, "");
+  assert.equal(S.find(ix, "sigrid molde", { typing: true }).hits[0].doc.item.id, "a");
 });
 
 test("prefix while typing", () => {

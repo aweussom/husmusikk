@@ -428,7 +428,7 @@ const famName = Object.fromEntries(FAMILIES.map((f) => [f.id, f.name]));
 /** pageCards: [{ card, context }] from the pages the server has answered (home, genres) */
 function index(pageCards) {
   if (ix && !(ixDirty || pageCards.length !== ixCards) ) return ix;
-  if (ix && Date.now() - ixAt < 60e3) return ix;
+  if (ix && Date.now() - ixAt < 5 * 60e3) return ix; // a rebuild takes ~1.3 s on the Pi; typing shouldn't wait for it
   const t0 = Date.now();
   loadFound();
   loadKept();
@@ -445,6 +445,18 @@ function index(pageCards) {
   for (const { s } of found.values()) if (s) songs.set(s.id, s);
   for (const s of songs.values()) {
     docs.push({ kind: "song", item: s, fields: [[s.title, 3], [s.artist, 2], [s.album, 1], [[...(inList.get(s.id) || [])].join(" "), 0.4]] });
+  }
+  // artists: the first credited artist of every verified song (the one its artistId belongs to), counted
+  const artists = new Map();
+  for (const s of songs.values()) {
+    if (!s.artistId) continue;
+    const a = artists.get(s.artistId) || { name: s.artist.split(", ")[0], n: 0 };
+    a.n++;
+    artists.set(s.artistId, a);
+  }
+  for (const [id, a] of artists) {
+    // n (verified songs on the Pi) only ranks; it says nothing about how many songs the artist has
+    docs.push({ kind: "artist", item: { kind: "artist", id, title: a.name, sub: "Artist", art: "", n: a.n }, fields: [[a.name, 4]] });
   }
   const seen = new Set(kept.keys());
   for (const { card, context } of pageCards) {
@@ -468,4 +480,33 @@ export function localSearch(query, pageCards) {
   const { hits, corrected } = S.find(index(pageCards), query, { limit: 120 });
   const by = (kind, n) => hits.filter((h) => h.doc.kind === kind).slice(0, n).map((h) => ({ ...h.doc.item, _cover: h.cover }));
   return { songs: by("song", 20), playlists: by("playlist", 16), albums: by("album", 12), genres: by("genre", 6), corrected };
+}
+
+/**
+ * Suggestions while typing: a few things that match every word so far (the last word as a prefix), mixed by kind
+ * so one kind doesn't fill the list: up to 2 genres, 2 artists, 3 playlists, 3 songs, 7 in all, best first.
+ * An artist with more songs on the Pi ranks ahead of a namesake with one.
+ */
+export function localSuggest(query, pageCards) {
+  const { hits } = S.find(index(pageCards), query, { limit: 400, typing: true });
+  const cap = { genre: 2, artist: 2, playlist: 3, album: 1, song: 3 }, n = {};
+  // a genre or a playlist is a better suggestion than one song; a title that starts with what's typed beats one
+  // that only contains it ("today" → "Today's Hits" before "… Loving Her Today")
+  const KIND = { genre: 4, playlist: 1.6, album: 1.2, artist: 1, song: 1 };
+  const typed = S.fold(query);
+  const full = hits.filter((h) => h.cover === 1)
+    .map((h) => ({
+      h,
+      s: h.score * KIND[h.doc.kind] * (S.fold(h.doc.item.title).startsWith(typed) ? 2.5 : 1)
+        * (h.doc.kind === "artist" ? 1 + Math.log10(h.doc.item.n || 1) : 1),
+    }))
+    .sort((a, b) => b.s - a.s);
+  const out = [];
+  for (const { h } of full) {
+    const k = h.doc.kind;
+    if ((n[k] = (n[k] || 0) + 1) > (cap[k] ?? 0)) continue;
+    out.push(k === "song" ? { ...h.doc.item, kind: "song" } : h.doc.item);
+    if (out.length === 7) break;
+  }
+  return out;
 }

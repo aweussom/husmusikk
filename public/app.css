@@ -45,8 +45,18 @@ svg { width: 24px; height: 24px; fill: currentColor; display: block; }
 }
 #q::placeholder { color: #535353; }
 #suggest { position: absolute; left: 0; right: 0; top: 50px; margin: 0; padding: 6px 0; list-style: none; background: var(--bg3); border-radius: var(--radius); box-shadow: 0 8px 24px #000c; }
-#suggest li { padding: 11px 16px; }
-#suggest li:active { background: #3a3a3a; }
+#suggest { max-height: 70vh; overflow-y: auto; }
+#suggest li { padding: 11px 16px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+#suggest li:active, #suggest li:hover { background: #3a3a3a; }
+#suggest li.thing { padding: 7px 16px; }
+#suggest li.thing img, #suggest li.thing .mosaic, #suggest li.thing .drawn, #suggest li.thing .liked-art { width: 44px; height: 44px; border-radius: 4px; flex: none; object-fit: cover; }
+#suggest li.thing.artist img, #suggest li.thing .person { border-radius: 50%; }
+#suggest li.thing .drawn b { display: none; }
+#suggest li .meta { min-width: 0; }
+#suggest li .meta b { font-weight: 500; }
+#suggest li .meta small { color: var(--fg2); font-size: 13px; }
+#suggest li.word svg { width: 20px; height: 20px; color: var(--fg2); flex: none; margin: 0 12px 0 12px; }
+.liked-art.person { background: #3e3e3e; color: var(--fg2); }
 
 /* ---------------------------------------------------------------- pages */
 #view { padding: 0 16px 16px; outline: none; }
