@@ -1,5 +1,12 @@
 # TODO
 
+- **The Samsung tablet doesn't trust the certificate** (2026-12-01, on the home Wi-Fi): a red cross before the URL,
+  no "install app", though the page works and sign-in went through. Switching Caddy to RSA (chain YR2 → Root YR →
+  ISRG Root X1, trusted since Android 7.1.1) didn't change it. To find out: the tablet's Android version and
+  browser (Samsung Internet or Chrome), its date and time, and whether it's the same on mobile data (if only on
+  Wi-Fi, the hairpin path; the iPhone also only got past Google's sign-in with Wi-Fi off). The site in a plain
+  browser tab works meanwhile.
+
 - **Standard parts instead of home-made ones** (the owner, 2026-12-01: "best practices"; CLAUDE.md Conventions).
   Done the same evening: oauth2-proxy (sign-in), SQLite (`db.js`), nodemailer (`notify.js`), Hono (`main.js`),
   MiniSearch (`search.js`). Not done: youtubei.js (TODONT; `yt.js` follows TubeHaus instead, watched daily).
