@@ -1,0 +1,55 @@
+# yt.js is TubeHaus' YouTube engine ported to JavaScript (server/tubehaus_server.py: the player clients, visitor
+# identity, bot checks, stream ranges). When TubeHaus changes that code, YouTube has usually moved, and yt.js should
+# follow. Once a day this looks at TubeHaus' recent commits under server/ and opens an issue here (GitHub mails the
+# owner) for those whose changed lines touch the borrowed parts. Commits already in an issue aren't reported again.
+name: Watch TubeHaus' YouTube code
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const up = { owner: "biolend83", repo: "tubehaus" };
+            // what yt.js borrowed; a changed line mentioning any of these is worth a look
+            const borrowed = /VISIONOS|IOS_PRODUCER|ANDROID_VR|clientName|clientVersion|deviceModel|userAgent|_UA\b|innertube|visitor|LOGIN_REQUIRED|UNPLAYABLE|bot|po.?token|player|googlevideo|Range|itag|reroll|429|503/i;
+            const since = new Date(Date.now() - 4 * 24 * 3600e3).toISOString(); // a missed day or two is caught up
+            const commits = await github.paginate(github.rest.repos.listCommits, { ...up, path: "server", since, per_page: 100 });
+            const reported = await github.paginate(github.rest.issues.listForRepo, { ...context.repo, labels: "tubehaus", state: "all", per_page: 100 });
+            const seen = new Set(reported.flatMap((i) => (i.body || "").match(/\b[0-9a-f]{40}\b/g) || []));
+            const hits = [];
+            for (const c of commits.reverse()) {
+              if (seen.has(c.sha)) continue;
+              const { data } = await github.rest.repos.getCommit({ ...up, ref: c.sha });
+              const lines = (data.files || []).filter((f) => f.filename.startsWith("server/"))
+                .flatMap((f) => (f.patch || "").split("\n").filter((l) => /^[+-][^+-]/.test(l) && borrowed.test(l)).map((l) => `${f.filename}: ${l.slice(0, 160)}`));
+              if (lines.length) hits.push({ c, lines });
+            }
+            if (!hits.length) return core.info(`nothing new in ${commits.length} commits since ${since}`);
+            const body = [
+              "TubeHaus changed code that `yt.js` was ported from. Look whether yt.js should follow (CLAUDE.md: \"When YouTube breaks it\").",
+              "",
+              ...hits.flatMap(({ c, lines }) => [
+                `### [${c.commit.message.split("\n")[0]}](${c.html_url})`,
+                `\`${c.sha}\` · ${c.commit.author.date.slice(0, 10)}`,
+                "```diff", ...lines.slice(0, 25), ...(lines.length > 25 ? [`… ${lines.length - 25} more`] : []), "```",
+                "",
+              ]),
+            ].join("\n");
+            const issue = await github.rest.issues.create({
+              ...context.repo,
+              title: `TubeHaus changed its YouTube code (${hits.length} commit${hits.length > 1 ? "s" : ""})`,
+              labels: ["tubehaus"],
+              body: body.slice(0, 60000),
+            });
+            core.info(`opened ${issue.data.html_url}`);
