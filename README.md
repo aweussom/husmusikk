@@ -104,6 +104,13 @@ dropped, and why; `TODO.md` what's next.
 - In the player: ⊕ add to a playlist (✓ when it's on one already; the suggested name is the list you're playing
   from), 👎 dislike (skipped, never played again), ♡ like.
 - `⋯` on any song: add to playlist, play next, add to queue, start radio, go to album/artist, like, dislike.
+- ⬇ on a playlist, an album, Liked songs or your own playlist downloads it to this device (on the HTTPS address,
+  as a Home Screen app). It then plays without the Pi or a network, follows the list when Apple changes it, and
+  Library shows what's downloaded and the space used. Tap ⬇ again to remove it.
+- 👎 on the playing song skips it after 2.5 s; tap 👎 again or ♡ in that time to keep it. Library has the
+  Disliked songs too.
+- A Home Screen app on iPhone has its own storage, apart from Safari's: likes and playlists made in one don't
+  show in the other (until the Drive sync in `TODO.md`).
 - Previous (in the app and on the lock screen): back to the start of the song; pressed again within 3 s, the
   song before.
 - Open pages update themselves after a deploy, at the next pause (never mid-song), and carry on from the same
@@ -148,6 +155,8 @@ Times are Europe/Oslo, from the commits.
   track instead of ±10 s, and a station starts on the tap even when the Pi takes seconds to build it.
 - **2026-12-01 16:26** — Open pages update themselves after a deploy (at the next pause, never mid-song), and the
   Pi knows which build every phone, browser and kitchen radio out there is running.
+- **2026-12-01 16:55** — Offline: download a playlist, album or your likes and play them without the Pi. A
+  Disliked songs list, and 👎 can be taken back.
 
 ## License
 

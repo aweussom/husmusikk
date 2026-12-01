@@ -7,7 +7,10 @@
   one file in a hidden folder on the owner's own Drive, merged entry by entry with timestamps (newest wins, a
   removal keeps its stamp). Covers likes, dislikes, own playlists, saved lists. Needs the Tailscale address added
   as an Authorized JavaScript origin on the OAuth client, and the client id as a setting for others.
-- **Offline playlists** (planned 2026-12-01, on a train where every song went through Tailscale's Helsinki relay):
+- **Offline playlists: built 2026-12-01 (`off` in `app.js`, `sw.js`), not yet tried on the iPhone.** To check:
+  a 100-song list downloads on the phone, plays in flight mode with seeking, survives a few days unused, and a
+  list Apple changed follows. Still open: the Pi's disk cache (below).
+  The plan as made (on a train where every song went through Tailscale's Helsinki relay):
   a "Download" button on a saved list and on Liked songs (never automatic from a like: hundreds of MB over mobile
   data). The page fetches the songs one at a time into Cache Storage; a service worker answers `/stream/<id>`
   from it, including Range requests (Safari asks for audio in ranges; seeking breaks without them). Then: storage
