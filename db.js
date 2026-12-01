@@ -18,10 +18,14 @@ let db = null, queue = new Map(), timer = 0, log = console.log;
 
 export function open(dir, logger = console.log) {
   log = logger;
-  // the project was called Husmusikk until 2026-12-01: its database file is taken over once
-  for (const x of ["", "-wal", "-shm"]) {
-    try { Deno.statSync(`${dir}/tommytube.db`); break; } catch { /* not yet */ }
-    try { Deno.renameSync(`${dir}/husmusikk.db${x}`, `${dir}/tommytube.db${x}`); } catch { /* none */ }
+  // the project was called Husmusikk until 2026-12-01: its database is taken over once, with its WAL (which can
+  // hold everything not yet checkpointed)
+  let fresh = false;
+  try { Deno.statSync(`${dir}/tommytube.db`); } catch { fresh = true; }
+  if (fresh) {
+    for (const x of ["", "-wal", "-shm"]) {
+      try { Deno.renameSync(`${dir}/husmusikk.db${x}`, `${dir}/tommytube.db${x}`); } catch { /* none */ }
+    }
   }
   db = new DatabaseSync(`${dir}/tommytube.db`);
   db.exec(`
