@@ -96,3 +96,11 @@ the listener does is capped; playlists on pages the listener opens go to the fro
 **Measured 2026-12-01 13:35** (228 lists checked): each new list still needs ~57 new lookups (58.0 for the first half,
 59.5 for the second, 56.2 for the last quarter; 73% of track slots are unique). ~2,080 lists left ≈ 115,000 lookups,
 so the full crawl takes **3–4 months** at 1,000 a day (instead of ~38 h uncapped).
+
+## Brevo's API for the alert mail
+
+**Tried:** Brevo's transactional HTTP API with the API key in `C:\devel\aweussom\BREVO.ini` (2026-12-01).
+**Verdict:** not the default; Gmail over SMTP is.
+**Why not:** Brevo answered "API Key is not enabled" (the key is switched off in the account, likely why Brevo
+"stopped working" earlier). The owner: "my gmail works fine". `notify.js` speaks SMTP itself (Gmail with an app
+password, tested to AUTH on 465 and 587), and keeps the Brevo path for when a key is enabled.
