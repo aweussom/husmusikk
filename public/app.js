@@ -54,6 +54,7 @@ const P_ = {
   edit: "M3 17.2V21h3.8l11-11-3.8-3.8zM20.7 7a1 1 0 000-1.4l-2.3-2.3a1 1 0 00-1.4 0l-1.8 1.8 3.8 3.8z",
   list: "M3 6h12v2H3zm0 4h12v2H3zm0 4h8v2H3zm13 0v6l5-3z",
   added: "M12 2a10 10 0 100 20 10 10 0 000-20zm-1.6 14.2L6 11.8l1.4-1.4 3 3 6.2-6.2L18 8.6z",
+  download: "M12 2a10 10 0 100 20 10 10 0 000-20zm0 2a8 8 0 110 16 8 8 0 010-16zm-1 3v6.2l-2.6-2.6L7 12l5 5 5-5-1.4-1.4-2.6 2.6V7z",
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P_[n]}"/></svg>`;
 const img = (src, cls = "") => `<img loading="lazy" referrerpolicy="no-referrer" alt="" ${cls ? `class="${cls}"` : ""} ${src ? `src="${esc(src)}"` : ""}>`;
@@ -127,6 +128,107 @@ function freeName(base) {
   return `${base} ${n}`;
 }
 const slim = (s) => ({ id: s.id, title: s.title, artist: s.artist || "", artistId: s.artistId || "", album: s.album || "", albumId: s.albumId || "", len: s.len || 0, art: s.art || "" });
+
+// ---------------------------------------------------------------- offline
+// A downloaded list: its songs' audio in Cache Storage ("hm-songs", one entry per song as /stream/<id>, in the
+// format this device plays), its song list in localStorage ("offline": { listId: {kind, title, sub, art, arts,
+// songs} }). The service worker (sw.js) answers /stream/<id> from the cache, byte ranges included. List ids: an
+// album/playlist id, "liked", or "mine:<id>". One download runs at a time, a song at a time (the Pi fetches each
+// from YouTube once). A downloaded list follows its source when seen online (Apple's changes, new likes): new
+// songs fetched, songs no downloaded list has any more removed. Needs HTTPS (the Tailscale address).
+const SONGS = "hm-songs";
+let dlPaint = null; // the open page's download button, repainted on progress
+const off = {
+  ok: "caches" in window && "serviceWorker" in navigator,
+  ids: new Set(),
+  progress: {},
+  queue: Promise.resolve(),
+  lists: () => store.get("offline", {}),
+  get: (id) => off.lists()[id],
+  has: (id) => !!off.lists()[id],
+  count: (id) => (off.get(id)?.songs || []).filter((s) => off.ids.has(s.id) || lib.disliked(s.id)).length, // a disliked one isn't fetched
+  async load() {
+    if (!off.ok) return;
+    try { off.ids = new Set((await (await caches.open(SONGS)).keys()).map((r) => new URL(r.url).pathname.slice(8))); } catch { /* no storage */ }
+  },
+  tell: () => navigator.serviceWorker?.controller?.postMessage("songs"),
+  changed: () => dlPaint?.(),
+  save(id, meta, songs) {
+    const all = off.lists();
+    all[id] = { ...meta, songs: songs.map(slim), at: Date.now() };
+    store.set("offline", all);
+    return off.fill(id);
+  },
+  fill(id) { return (off.queue = off.queue.then(() => off._fill(id)).catch(() => {})); },
+  async _fill(id) {
+    const e = off.get(id);
+    if (!e) return;
+    const c = await caches.open(SONGS);
+    const want = e.songs.filter((s) => !off.ids.has(s.id) && !lib.disliked(s.id));
+    let done = e.songs.length - want.length, failed = 0;
+    off.progress[id] = { done, total: e.songs.length };
+    off.changed();
+    for (const s of want) {
+      if (!off.has(id) || !navigator.onLine) break;
+      try {
+        const r = await fetch(`/stream/${s.id}`);
+        if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+        await c.put(`/stream/${s.id}`, r);
+        off.ids.add(s.id);
+        off.tell();
+      } catch { failed++; }
+      off.progress[id] = { done: ++done, total: e.songs.length };
+      off.changed();
+    }
+    delete off.progress[id];
+    off.changed();
+    if (failed) toast(`${failed} song${failed > 1 ? "s" : ""} not downloaded; tried again next time`);
+  },
+  async remove(id) {
+    const all = off.lists();
+    delete all[id];
+    store.set("offline", all);
+    await off.prune();
+    off.changed();
+  },
+  async prune() {
+    const keep = new Set(Object.values(off.lists()).flatMap((e) => e.songs.map((s) => s.id)));
+    const c = await caches.open(SONGS);
+    for (const id of [...off.ids]) if (!keep.has(id)) { await c.delete(`/stream/${id}`); off.ids.delete(id); }
+    off.tell();
+  },
+  /** a downloaded list seen online with its songs now: follow it (new songs fetched, dropped ones removed) */
+  async follow(id, songs, meta = {}) {
+    const e = off.get(id);
+    if (!e || !navigator.onLine) return;
+    const same = e.songs.map((s) => s.id).join() === songs.map((s) => s.id).join();
+    if (same && songs.every((s) => off.ids.has(s.id) || lib.disliked(s.id))) return;
+    const { songs: _, ...old } = e;
+    await off.save(id, { ...old, ...meta }, songs);
+    await off.prune();
+  },
+  /** the download button for list `id`: tap downloads, tap again offers removal */
+  button: (id) => off.ok ? `<button id="dl" class="icon-btn" data-act="dl" aria-label="Download">${icon("download")}</button><small id="dl-state" class="dl-state"></small>` : "",
+  paint(id) {
+    const b = $("#dl"), st = $("#dl-state");
+    if (!b) return;
+    const p = off.progress[id], has = off.has(id);
+    b.classList.toggle("on", has);
+    st.textContent = p ? `${p.done} of ${p.total}` : has ? `Downloaded${off.count(id) < off.get(id).songs.length ? ` ${off.count(id)} of ${off.get(id).songs.length}` : ""}` : "";
+  },
+  tap(id, meta, songs) {
+    if (!off.has(id)) {
+      if (!songs.length) return;
+      navigator.storage?.persist?.().catch(() => {});
+      toast(`Downloading ${songs.length} songs`);
+      off.save(id, meta, songs);
+      return;
+    }
+    const e = off.get(id);
+    openSheet(`<div class="head"><div class="meta"><b>${esc(e.title)}</b><small>Downloaded: ${off.count(id)} of ${e.songs.length} songs</small></div></div>`,
+      [["trash", "Remove download", () => off.remove(id).then(() => toast("Download removed")), "bad"]]);
+  },
+};
 
 // ---------------------------------------------------------------- the player
 const audio = new Audio();
@@ -241,7 +343,9 @@ function load(autoplay) {
 
 function next(auto = false) {
   let j = P.i + 1;
-  while (j < P.queue.length && lib.disliked(P.queue[j].id)) j++;
+  // disliked songs are skipped; offline, so are the ones not downloaded
+  const skip = (s) => lib.disliked(s.id) || (!navigator.onLine && off.ok && !off.ids.has(s.id));
+  while (j < P.queue.length && skip(P.queue[j])) j++;
   if (j < P.queue.length) { P.i = j; return load(true); }
   if (P.repeat === "all" && P.queue.length) { P.i = 0; return load(true); }
   if (!auto) toast("End of the queue");
@@ -488,11 +592,18 @@ function songSheet(s, from = "", mine = "") {
     mine && ["trash", "Remove from this playlist", () => { pl.remove(mine, s.id); route(); }],
   ].filter(Boolean));
 }
+// Thumbs down on the playing song skips it, but after 2.5 s: a second tap on 👎 (undo) or a tap on ♡ (which
+// clears the dislike) in that time keeps it playing. Skipping at once left no way to take a mis-tap back.
+let skipTimer = 0;
 function dislike(s) {
   const on = lib.toggleDislike(s);
   markRows(s.id);
   if (cur()) paintNow();
-  if (on && cur()?.id === s.id) next();
+  clearTimeout(skipTimer);
+  if (on && cur()?.id === s.id) {
+    toast("Disliked: skipping. Tap 👎 again or ♡ to keep it");
+    skipTimer = setTimeout(() => { if (cur()?.id === s.id && lib.disliked(s.id)) next(); }, 2500);
+  }
 }
 
 /** add a song to one of the own playlists, or to a new one named after where it's playing from */
@@ -592,6 +703,7 @@ function onCardTap(e) {
   else if (kind === "artist") go(`#/artist/${id}`);
   else if (kind === "genre") go(`#/genre/${id}`);
   else if (kind === "liked") go("#/liked");
+  else if (kind === "disliked") go("#/disliked");
   else if (kind === "mine") go(`#/mine/${id}`);
   else go(`#/album/${id}`);
   return true;
@@ -679,10 +791,14 @@ const pages = {
 
   async album(id, seq) {
     spinner();
-    let a = await api("album", { id });
+    // out of reach (offline, the Pi down): a downloaded list is still there
+    let a = await api("album", { id }).catch((e) => { const o = off.get(id); if (o) return { ...o, offline: true }; throw e; });
     if (seq !== routeSeq) return;
     lists = [];
     const card = { kind: a.kind || "album", id, title: a.title, sub: a.artist || a.sub || "", art: a.art, ...(a.arts ? { arts: a.arts } : {}) };
+    const meta = () => ({ kind: card.kind, title: a.title, artist: a.artist || "", artistId: a.artistId || "", sub: a.sub || "", art: a.art || "", ...(a.arts ? { arts: a.arts } : {}) });
+    dlPaint = () => off.paint(id);
+    if (!a.pending && !a.offline) off.follow(id, a.songs, meta());
     lib.visit(card);
     const L = lists.push({ songs: a.songs, mode: "list", from: a.title }) - 1;
     const tracks = () => {
@@ -703,14 +819,17 @@ const pages = {
         <h1>${esc(a.title)}</h1>
         <p class="sub">${a.artistId ? `<a href="#/artist/${esc(a.artistId)}">${esc(a.artist)}</a>` : esc(a.artist || a.sub)}</p>
         ${a.info || (a.kind === "album" && a.sub) ? `<p class="info">${esc(a.info || a.sub)}</p>` : ""}</div>
-      <div class="acts"><button id="save" class="icon-btn" aria-label="Save to library"></button>
+      <div class="acts"><button id="save" class="icon-btn" aria-label="Save to library"></button>${off.button(id)}
         <button class="icon-btn" data-act="shuffle" aria-label="Shuffle">${icon("shuffle")}</button><span class="grow"></span>
         <button class="play-big" data-act="play" aria-label="Play">${icon("play")}</button></div>
+      ${a.offline ? `<p class="note">Offline: the downloaded songs.</p>` : ""}
       <div id="tracks">${tracks()}</div>`;
     paintActs();
+    off.paint(id);
     view.onclick = (e) => {
       const act = e.target.closest("[data-act]")?.dataset.act;
-      if (act === "play") a.songs.length && playList(a.songs, 0, a.title);
+      if (act === "dl") { off.tap(id, meta(), a.songs); if (!lib.isSaved(id)) { lib.toggleSave(card); paintActs(); } }
+      else if (act === "play") a.songs.length && playList(a.songs, 0, a.title);
       else if (act === "shuffle") a.songs.length && playList([...a.songs].sort(() => Math.random() - 0.5), 0, a.title);
       else if (e.target.closest("#save")) { lib.toggleSave(card); paintActs(); }
       else if (e.target.closest(".info")) e.target.closest(".info").classList.toggle("open");
@@ -726,6 +845,7 @@ const pages = {
         a = b;
         lists[L].songs = a.songs;
         $("#tracks").innerHTML = tracks();
+        if (!a.pending) off.follow(id, a.songs, meta());
       }
     })();
   },
@@ -785,15 +905,30 @@ const pages = {
     lists = [];
     view.innerHTML = `
       <div class="head-bg" style="--tint:#3b2a8a"><div class="cover liked-art">${icon("heart")}</div><h1>Liked songs</h1><p class="sub">${likes.length} songs</p></div>
-      <div class="acts"><button class="icon-btn" data-act="shuffle" aria-label="Shuffle">${icon("shuffle")}</button><span class="grow"></span>
+      <div class="acts">${off.button("liked")}<button class="icon-btn" data-act="shuffle" aria-label="Shuffle">${icon("shuffle")}</button><span class="grow"></span>
         <button class="play-big" data-act="play" aria-label="Play">${icon("play")}</button></div>
       ${likes.length ? songList(likes, { from: "Liked songs" }) : `<p class="empty">Songs you like (♡) land here.</p>`}`;
+    dlPaint = () => off.paint("liked");
+    off.paint("liked");
+    off.follow("liked", likes);
     view.onclick = (e) => {
       const act = e.target.closest("[data-act]")?.dataset.act;
-      if (act === "play") likes.length && playList(likes, 0, "Liked songs");
+      if (act === "dl") off.tap("liked", { kind: "liked", title: "Liked songs" }, likes);
+      else if (act === "play") likes.length && playList(likes, 0, "Liked songs");
       else if (act === "shuffle") likes.length && playList([...likes].sort(() => Math.random() - 0.5), 0, "Liked songs");
       else onTap(e);
     };
+  },
+
+  /** the songs given 👎, newest first: they never play from a queue or radio; ⋯ on one takes the dislike back */
+  disliked() {
+    const dis = lib.dislikes();
+    lists = [];
+    view.innerHTML = `
+      <div class="head-bg" style="--tint:#5a2a2a"><div class="cover liked-art">${icon("thumbDown")}</div><h1>Disliked songs</h1><p class="sub">${dis.length} songs</p></div>
+      ${dis.length ? `<p class="note">Never played from a queue or a radio. ⋯ on a song, or ♡, takes it back.</p>${songList(dis, { from: "Disliked songs" })}`
+        : `<p class="empty">Songs you give 👎 land here.</p>`}`;
+    view.onclick = onTap;
   },
 
   mine(id) {
@@ -806,13 +941,17 @@ const pages = {
     view.innerHTML = `
       <div class="head-bg" style="--tint:${tint(id)}">${p.songs[0]?.art ? img(p.songs[0].art, "cover") : `<div class="cover liked-art">${icon("list")}</div>`}
         <h1>${esc(p.name)}</h1><p class="sub">Your playlist • ${p.songs.length} songs${total ? ` • ${fmt(total)}` : ""}</p></div>
-      <div class="acts"><button class="icon-btn" data-act="more" aria-label="Playlist options">${icon("more")}</button>
+      <div class="acts"><button class="icon-btn" data-act="more" aria-label="Playlist options">${icon("more")}</button>${off.button(`mine:${id}`)}
         <button class="icon-btn" data-act="shuffle" aria-label="Shuffle">${icon("shuffle")}</button><span class="grow"></span>
         <button class="play-big" data-act="play" aria-label="Play">${icon("play")}</button></div>
       ${p.songs.length ? `<ul class="songs">${p.songs.map((s, i) => songRow(s, { l: L, i })).join("")}</ul>` : `<p class="empty">Add songs with ⊕ in the player or ⋯ on any song.</p>`}`;
+    dlPaint = () => off.paint(`mine:${id}`);
+    off.paint(`mine:${id}`);
+    off.follow(`mine:${id}`, p.songs, { title: p.name });
     view.onclick = (e) => {
       const act = e.target.closest("[data-act]")?.dataset.act;
-      if (act === "play") p.songs.length && playList(p.songs, 0, p.name);
+      if (act === "dl") off.tap(`mine:${id}`, { kind: "mine", title: p.name }, p.songs);
+      else if (act === "play") p.songs.length && playList(p.songs, 0, p.name);
       else if (act === "shuffle") p.songs.length && playList([...p.songs].sort(() => Math.random() - 0.5), 0, p.name);
       else if (act === "more") {
         openSheet(`<div class="head"><div class="meta"><b>${esc(p.name)}</b><small>${p.songs.length} songs</small></div></div>`, [
@@ -827,17 +966,26 @@ const pages = {
   library() {
     const saved = lib.saved(), likes = lib.likes(), places = lib.places().filter((p) => p.kind === "artist").slice(0, 10);
     lists = [];
-    const row = (c) => `<button class="row ${esc(c.kind)}" ${cardAttrs(c)}>${c.kind === "liked" ? `<span class="liked-art">${icon("heart")}</span>` : cover(c)}
-      <span><b>${esc(c.title)}</b><small>${esc(c.kind === "liked" ? `${likes.length} songs` : [c.kind === "album" ? "Album" : c.kind === "artist" ? "Artist" : c.kind === "mine" ? "Your playlist" : "Playlist", c.sub].filter(Boolean).join(" • "))}</small></span></button>`;
+    const dl = (c) => off.has(c.kind === "mine" ? `mine:${c.id}` : c.id) ? `<span class="dl-mark">${icon("download")}</span>` : "";
+  const dis = lib.dislikes().length;
+  const row = (c) => `<button class="row ${esc(c.kind)}" ${cardAttrs(c)}>${c.kind === "liked" ? `<span class="liked-art">${icon("heart")}</span>` : c.kind === "disliked" ? `<span class="liked-art dis">${icon("thumbDown")}</span>` : cover(c)}
+      <span><b>${esc(c.title)}</b><small>${dl(c)}${esc(c.kind === "liked" ? `${likes.length} songs` : c.kind === "disliked" ? `${dis} songs` : [c.kind === "album" ? "Album" : c.kind === "artist" ? "Artist" : c.kind === "mine" ? "Your playlist" : "Playlist", c.sub].filter(Boolean).join(" • "))}</small></span></button>`;
     const mine = lib.playlists().map((p) => ({ kind: "mine", id: p.id, title: p.name, sub: `${p.songs.length} songs`, art: p.songs[0]?.art || "" }));
     view.innerHTML = `<h1 class="page">Your library</h1>
       <div class="rows">${row({ kind: "liked", id: "liked", title: "Liked songs" })}${mine.map(row).join("")}
         <button class="row" data-act="new"><span class="liked-art new">${icon("plus")}</span><span><b>New playlist</b></span></button>
-        ${saved.map(row).join("")}</div>
+        ${saved.map(row).join("")}
+        ${dis ? row({ kind: "disliked", id: "disliked", title: "Disliked songs" }) : ""}</div>
       ${!saved.length ? `<p class="note">Save a playlist or album with ⊕ and it stays here.</p>` : ""}
       ${places.length ? `<h2 class="sec">Artists you've visited</h2><div class="rows">${places.map(row).join("")}</div>` : ""}
+      <p class="note" id="usage"></p>
       <p class="note">Husmusikk is free software (AGPL-3.0): <a href="https://github.com/aweussom/husmusikk" target="_blank" rel="noopener">source code</a>.
       <span id="build">${myVersion ? `Build ${esc(myVersion)}.` : ""}</span></p>`;
+    const n = Object.keys(off.lists()).length;
+    if (n && navigator.storage?.estimate) navigator.storage.estimate().then(({ usage, quota }) => {
+      const u = $("#usage");
+      if (u) u.textContent = `Downloaded: ${n} list${n > 1 ? "s" : ""}, ${off.ids.size} songs, ${Math.round(usage / 1e6)} MB used of ${Math.round(quota / 1e9)} GB this app may use.`;
+    }).catch(() => {});
     view.onclick = (e) => {
       if (e.target.closest('[data-act="new"]')) nameSheet("New playlist", freeName(""), (name) => go(`#/mine/${pl.create(name).id}`));
       else onTap(e);
@@ -848,6 +996,7 @@ const pages = {
 let routeSeq = 0, tab = "home";
 async function route() {
   const seq = ++routeSeq;
+  dlPaint = null;
   const h = location.hash.replace(/^#\/?/, "");
   const [page, ...rest] = h.split("/");
   const arg = decodeURIComponent(rest.join("/"));
@@ -866,6 +1015,7 @@ async function route() {
     else if (page === "browse") pages.browse();
     else if (page === "library") pages.library();
     else if (page === "liked") pages.liked();
+    else if (page === "disliked") pages.disliked();
     else if (page === "mine" && arg) pages.mine(arg);
     else if (page === "genre" && arg) await pages.genre(arg, seq);
     else if (page === "album" && arg) await pages.album(arg, seq);
@@ -988,3 +1138,12 @@ paintRepeat();
 if (cur()) paintNow();
 route();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+// downloads: what's in the cache, then the own lists (likes, own playlists) followed if they changed meanwhile
+off.load().then(() => {
+  if (!navigator.onLine) return;
+  off.follow("liked", lib.likes());
+  for (const p of lib.playlists()) off.follow(`mine:${p.id}`, p.songs, { title: p.name });
+  for (const id of Object.keys(off.lists())) if (off.count(id) < off.get(id).songs.length) off.fill(id); // unfinished
+  dlPaint?.();
+});
+addEventListener("online", () => { for (const id of Object.keys(off.lists())) if (off.count(id) < off.get(id).songs.length) off.fill(id); });

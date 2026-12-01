@@ -300,3 +300,9 @@ form.name input:focus { box-shadow: 0 0 0 2px var(--accent); }
 }
 .more-btn { display: block; margin: 10px 0 4px; height: 32px; padding: 0 16px; border-radius: 16px; border: 1px solid var(--fg3); font-size: 13px; font-weight: 700; color: var(--fg); }
 .more-btn:active { background: #ffffff14; }
+
+/* offline: the download button's state next to it, the mark on a downloaded list in Library */
+.dl-state { color: var(--accent); font-size: 12px; white-space: nowrap; margin-left: -4px; }
+.dl-mark { display: inline-block; width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; color: var(--accent); }
+.dl-mark svg { width: 100%; height: 100%; fill: currentColor; }
+.liked-art.dis { background: linear-gradient(135deg, #6b2a2a, #a05a5a); }
