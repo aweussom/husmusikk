@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121212">
+<title>Husmusikk</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header id="top">
+  <button id="back" class="icon-btn" aria-label="Back" hidden></button>
+  <form id="search" role="search" autocomplete="off">
+    <input id="q" type="search" placeholder="What do you want to listen to?" enterkeyhint="search" aria-label="Search">
+    <ul id="suggest" role="listbox" hidden></ul>
+  </form>
+</header>
+
+<main id="view" tabindex="-1"></main>
+
+<div id="mini" hidden>
+  <div id="mini-bar"><div id="mini-fill"></div></div>
+  <button id="mini-open" aria-label="Open player">
+    <img id="mini-art" alt="">
+    <span class="meta"><b id="mini-title"></b><small id="mini-artist"></small></span>
+  </button>
+  <button id="mini-play" class="icon-btn" aria-label="Play"></button>
+  <button id="mini-next" class="icon-btn" aria-label="Next"></button>
+</div>
+
+<section id="player" aria-label="Now playing" hidden>
+  <div class="p-head">
+    <button id="p-close" class="icon-btn" aria-label="Close"></button>
+    <span id="p-from"></span>
+    <button id="p-more" class="icon-btn" aria-label="More"></button>
+  </div>
+  <img id="p-art" alt="">
+  <div class="p-meta">
+    <div><h2 id="p-title"></h2><a id="p-artist"></a></div>
+    <button id="p-add" class="icon-btn" aria-label="Add to playlist"></button>
+    <button id="p-dislike" class="icon-btn" aria-label="Dislike"></button>
+    <button id="p-like" class="icon-btn" aria-label="Like"></button>
+  </div>
+  <input id="p-seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
+  <div class="p-times"><span id="p-pos">0:00</span><span id="p-len">0:00</span></div>
+  <div class="p-ctl">
+    <button id="p-shuffle" class="icon-btn" aria-label="Shuffle"></button>
+    <button id="p-prev" class="icon-btn big" aria-label="Previous"></button>
+    <button id="p-play" class="icon-btn huge" aria-label="Play"></button>
+    <button id="p-next" class="icon-btn big" aria-label="Next"></button>
+    <button id="p-repeat" class="icon-btn" aria-label="Repeat"></button>
+  </div>
+  <h3 class="p-qh">Up next</h3>
+  <ol id="p-queue"></ol>
+</section>
+
+<nav id="nav" aria-label="Tabs">
+  <a href="#/" data-tab="home"></a>
+  <a href="#/browse" data-tab="browse"></a>
+  <a href="#/library" data-tab="library"></a>
+</nav>
+
+<div id="sheet" hidden><div id="sheet-box" role="menu"></div></div>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

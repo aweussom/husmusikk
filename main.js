@@ -1,0 +1,214 @@
+// Husmusikk: a small YouTube Music proxy for one household, on Deno, no dependencies.
+//   /api/*          JSON for the page (search, album, artist, radio, suggestions)
+//   /stream/<id>    a song's audio, byte ranges passed through to googlevideo
+//   everything else the page in public/
+import * as yt from "./yt.js";
+import * as m from "./music.js";
+import * as ex from "./explore.js";
+import * as match from "./match.js";
+
+const env = (k, d) => Deno.env.get(k) ?? d;
+const PORT = Number(env("HM_PORT", "8796"));
+const HOST = env("HM_HOST", "127.0.0.1");
+const STATE = env("HM_STATE", "./state");
+const PUBLIC = new URL("./public/", import.meta.url);
+yt.config.hl = env("HM_HL", "en");
+yt.config.gl = env("HM_GL", "NO");
+await Deno.mkdir(STATE, { recursive: true });
+yt.config.stateFile = `${STATE}/visitor.json`;
+ex.setStateDir(STATE);
+const log = yt.config.log;
+const started = Date.now();
+
+// ---------------------------------------------------------------- answers, kept a while
+const SEARCH_SONGS = "EgWKAQIIAWoQEBAQBRAJEAoQBBAVEA4QEQ=="; // the "Songs" filter (ytmusicapi's params)
+const cache = new Map(); // key -> { at, ttl, data }
+const inflight = new Map();
+
+// Pages to browse (home, genres, albums, artists) are answered at once from what's kept, even when it's old; the
+// fresh answer is fetched behind it for the next time. Home and genres are also kept on disk across restarts.
+const AT_ONCE = /^(home|genre:|album:|artist:)/;
+const ON_DISK = /^(home|genre:)/;
+const PAGES = `${STATE}/pages.json`;
+try {
+  for (const [k, v] of Object.entries(JSON.parse(await Deno.readTextFile(PAGES)))) cache.set(k, v);
+} catch { /* first run */ }
+let pagesDirty = false;
+function keepPages() {
+  if (pagesDirty) return;
+  pagesDirty = true;
+  setTimeout(() => {
+    pagesDirty = false;
+    const keep = Object.fromEntries([...cache].filter(([k]) => ON_DISK.test(k)));
+    Deno.writeTextFile(PAGES, JSON.stringify(keep)).catch((e) => log(`pages.json: ${e.message}`));
+  }, 5000);
+}
+
+/** fn's answer, cached ttl ms; when YouTube fails, the last answer is served however old */
+function cached(key, ttl, fn) {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < hit.ttl) return Promise.resolve(hit.data);
+  const p = inflight.get(key) || fresh(key, ttl, fn, hit);
+  if (hit && AT_ONCE.test(key)) { p.catch(() => {}); return Promise.resolve(hit.data); }
+  return p;
+}
+function fresh(key, ttl, fn, hit) {
+  const p = fn().then((data) => {
+    cache.set(key, { at: Date.now(), ttl, data });
+    if (cache.size > 1000) for (const k of [...cache.keys()].slice(0, 200)) cache.delete(k);
+    if (ON_DISK.test(key)) keepPages();
+    return data;
+  }, (e) => {
+    if (hit) { log(`${key}: serving stale (${e.message})`); return hit.data; }
+    throw e;
+  }).finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
+
+const MIN = 60e3;
+const api = {
+  search(q) {
+    const query = (q.get("q") || "").trim().slice(0, 200);
+    if (!query) throw new yt.YtError("no query", 400);
+    return cached(`search:${query.toLowerCase()}`, 15 * MIN, async () => {
+      const [cards, songs] = await Promise.all([
+        yt.call("search", { query }, { music: true }).then(m.searchCards).catch(() => ({ artists: [], albums: [], playlists: [] })),
+        yt.call("search", { query, params: SEARCH_SONGS }, { music: true }).then(m.searchSongs),
+      ]);
+      return { query, songs, ...cards };
+    });
+  },
+  suggest(q) {
+    const input = (q.get("q") || "").trim().slice(0, 100);
+    if (!input) return [];
+    return cached(`suggest:${input.toLowerCase()}`, 60 * MIN, async () =>
+      m.suggestions(await yt.call("music/get_search_suggestions", { input }, { music: true })));
+  },
+  album(q) {
+    const id = q.get("id") || "";
+    if (/^pl\.[\w-]{8,64}$/.test(id)) return ex.applePlaylist(id); // an Apple Music playlist, songs verified one by one
+    if (!/^(MPRE|VL|OLAK|PL|RD)[\w-]{8,80}$/.test(id)) throw new yt.YtError("bad id", 400);
+    const browseId = /^(OLAK|PL|RD)/.test(id) ? "VL" + id : id;
+    return cached(`album:${id}`, 6 * 60 * MIN, async () => m.collection(await yt.call("browse", { browseId }, { music: true }), id));
+  },
+  artist(q) {
+    const id = q.get("id") || "";
+    if (!/^UC[\w-]{22}$/.test(id)) throw new yt.YtError("bad id", 400);
+    return cached(`artist:${id}`, 6 * 60 * MIN, async () => m.artist(await yt.call("browse", { browseId: id }, { music: true }), id));
+  },
+  home() { return cached("home", 30 * MIN, ex.home).then(ex.dress); },
+  genre(q) {
+    const id = q.get("id") || "";
+    if (!/^\w{2,20}$/.test(id)) throw new yt.YtError("bad genre", 400);
+    return cached(`genre:${id}`, 6 * 60 * MIN, () => ex.genre(id)).then(ex.dress);
+  },
+  /** a station: ?v=<song>&artist=&title= (the song's) or ?artist= (an artist's), built from Apple's similar
+   *  artists (explore.js); YouTube Music's own radio only when Apple doesn't know the artist (videos and live
+   *  versions left out). ?list=RDEM…/RDAO… is YouTube's artist radio/shuffle as it is. */
+  async radio(q) {
+    const v = q.get("v") || "", list = q.get("list") || "";
+    const artist = (q.get("artist") || "").trim().slice(0, 100), title = (q.get("title") || "").trim().slice(0, 200);
+    if (v && !m.VID_RE.test(v)) throw new yt.YtError("bad video", 400);
+    if (list && !/^[\w-]{10,80}$/.test(list)) throw new yt.YtError("bad list", 400);
+    if (!v && !list && !artist) throw new yt.YtError("v, artist or list", 400);
+    const live = /\blive\b/i.test(title);
+    if (artist && !list) {
+      const pools = await cached(`station:${artist.toLowerCase()}:${live}`, 6 * 60 * MIN, () => ex.stationPools(artist, title, live));
+      // the seed song itself left out, also under another id (its video, another upload)
+      const seed = (s) => s.id === v || (title && match.norm(s.title) === match.norm(title) && match.sameArtist(s.artist, artist));
+      if (pools) return ex.mix(pools, null).filter((s) => !seed(s));
+      if (!v) return [];
+    }
+    const body = { ...(v ? { videoId: v } : {}), playlistId: list || "RDAMVM" + v };
+    const songs = await cached(`radio:${v}:${list}`, 30 * MIN, async () => m.queue(await yt.call("next", body, { music: true })));
+    return list ? songs : songs.filter((s) => !s.video && (live || !match.isVersion(s.title)));
+  },
+  /** look up a song's stream ahead of time, so the next track starts at once */
+  async prepare(q) {
+    const v = q.get("v") || "";
+    if (!m.VID_RE.test(v)) throw new yt.YtError("bad video", 400);
+    const s = await yt.stream(v);
+    return { ok: true, len: s.len, client: s.client };
+  },
+  health() {
+    return { ok: true, up: Math.round((Date.now() - started) / 1000), cached: cache.size, hl: yt.config.hl, gl: yt.config.gl };
+  },
+};
+
+const json = (data, status = 200) => new Response(JSON.stringify(data), {
+  status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+});
+
+// ---------------------------------------------------------------- audio
+async function audio(req, vid) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const s = await yt.stream(vid, { fresh: attempt > 0 });
+    const range = yt.byteRange(req.headers.get("range"), s.size);
+    if (range === false) return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${s.size}` } });
+    const { start, end } = range || { start: 0, end: s.size - 1 };
+    // always a Range upstream: without one googlevideo throttles to ~33 KB/s
+    const up = await fetch(s.url, { headers: { Range: `bytes=${start}-${end}`, "User-Agent": s.ua }, signal: req.signal });
+    if ((up.status === 403 || up.status === 410) && attempt === 0) {
+      await up.body?.cancel();
+      log(`stream ${vid}: googlevideo ${up.status}, new URL`);
+      yt.forget(vid);
+      continue;
+    }
+    if (up.status !== 200 && up.status !== 206) {
+      await up.body?.cancel();
+      throw new yt.YtError(`googlevideo answered ${up.status}`, 502);
+    }
+    const headers = {
+      "Content-Type": s.mime, "Accept-Ranges": "bytes", "Content-Length": String(end - start + 1), "Cache-Control": "private, max-age=3600",
+      ...(range ? { "Content-Range": `bytes ${start}-${end}/${s.size}` } : {}),
+    };
+    return new Response(req.method === "HEAD" ? null : up.body, { status: range ? 206 : 200, headers });
+  }
+  throw new yt.YtError("googlevideo refused the stream", 502);
+}
+
+// ---------------------------------------------------------------- the page
+const TYPES = {
+  html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8",
+  json: "application/json", webmanifest: "application/manifest+json", svg: "image/svg+xml", png: "image/png", ico: "image/x-icon",
+};
+
+async function file(req, path) {
+  if (path === "/" || !path.includes(".")) path = "/index.html"; // the page routes itself (#/album/…)
+  if (path.includes("..") || path.includes("\\") || path.includes("\0")) return new Response("no", { status: 400 });
+  const url = new URL("." + path, PUBLIC);
+  let st;
+  try { st = await Deno.stat(url); } catch { return new Response("not found", { status: 404 }); }
+  if (!st.isFile) return new Response("not found", { status: 404 });
+  const etag = `W/"${st.mtime?.getTime() ?? 0}-${st.size}"`;
+  const headers = { "Content-Type": TYPES[path.split(".").pop()] || "application/octet-stream", ETag: etag, "Cache-Control": "no-cache" };
+  if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers });
+  return new Response(req.method === "HEAD" ? null : (await Deno.open(url)).readable, { headers });
+}
+
+// ---------------------------------------------------------------- routing
+async function handle(req) {
+  const u = new URL(req.url);
+  if (req.method !== "GET" && req.method !== "HEAD") return new Response("no", { status: 405 });
+  try {
+    const sm = /^\/stream\/([\w-]{11})$/.exec(u.pathname);
+    if (sm) return await audio(req, sm[1]);
+    const am = /^\/api\/(\w+)$/.exec(u.pathname);
+    if (am) {
+      if (!Object.hasOwn(api, am[1])) return json({ error: "unknown" }, 404);
+      return json(await api[am[1]](u.searchParams));
+    }
+    if (/^\/(stream|api)\//.test(u.pathname)) return json({ error: "not found" }, 404);
+    return await file(req, decodeURIComponent(u.pathname));
+  } catch (e) {
+    if (e.name === "AbortError") return new Response(null, { status: 499 });
+    const status = e instanceof yt.YtError ? e.status : 500;
+    if (status >= 500) log(`${u.pathname}${u.search}: ${e.message}`);
+    return json({ error: e.message }, status);
+  }
+}
+
+if (import.meta.main) {
+  Deno.serve({ port: PORT, hostname: HOST, onListen: ({ hostname, port }) => log(`husmusikk on http://${hostname}:${port} (gl=${yt.config.gl})`) }, handle);
+}

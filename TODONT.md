@@ -1,0 +1,60 @@
+# TODONT
+
+Things tried that didn't work, or work but aren't worth it. What was tried, the verdict, and why not.
+
+## A pure browser app talking to YouTube directly (no server)
+
+**Tried:** reading TubeHaus to see if the same could run as a web app alone on the phone (2026-12-01).
+**Verdict:** not possible.
+**Why not:** `youtube.com/youtubei/*` and `music.youtube.com/youtubei/*` send no CORS headers for other
+origins, so a page can't even search. A page also can't set `Origin` or (in Chrome) `User-Agent`, which
+the stream clients (VISIONOS etc.) need to match, and stream URLs are tied to the IP that asked. Every
+working TubeHaus client has a native side or a server. Hence this Pi proxy.
+
+## Fetching googlevideo without a Range header
+
+**Tried:** a plain GET of an audio URL (2026-12-01, from the Pi).
+**Verdict:** never; always send `Range`.
+**Why not:** throttled to ~33 KB/s: a 3.7 MB song took 112 s. With `Range: bytes=0-<size-1>` the same file
+took 0.41 s (9.3 MB/s); an open-ended `bytes=0-` 0.54 s; 256 KB chunks only 1.8 MB/s (per-request
+overhead). So: one explicit full range, no chunking.
+
+## Player requests without a visitor identity
+
+**Tried:** VISIONOS `player` with no `visitorData` (2026-12-01).
+**Verdict:** always send one.
+**Why not:** `LOGIN_REQUIRED` "Sign in to confirm you're not a bot" on the first try. The same request with a
+fresh `visitor_id` was OK in 110 ms.
+
+## Grouping unfiltered search results by shelf title
+
+**Tried:** reading `musicShelfRenderer` titles ("Songs", "Albums") as TubeHaus' notes describe (2026-12-01).
+**Verdict:** gone; classify rows by structure.
+**Why not:** YouTube Music's unfiltered search now returns a flat list of `itemSectionRenderer` rows with no
+shelf renderers at all, and its song rows often have no artist ("Song • 3:46"). Artists/albums come from
+the unfiltered search, songs from the songs-filtered one.
+
+## Showing Apple Music's playlist artwork
+
+**Tried:** Apple's own playlist pictures on the cards and the playlist page (2026-12-01).
+**Verdict:** not shown.
+**Why not:** the owner: "I hate the Apple graphics". A playlist's cover is now a 2×2 of the YouTube Music album
+covers of its first four songs from different albums (`mosaic()` in `explore.js`), or its name drawn on a
+gradient until the Pi has checked it.
+
+## A cover-only background walk (four songs per playlist)
+
+**Tried:** walking the listed playlists only far enough to find four albums for the cover (4–6 lookups each).
+**Verdict:** replaced by checking whole playlists in the walk.
+**Why not:** opening a playlist still had to check all its songs (~0.9 s with the song cache warm, ~13 s cold
+for 100 songs). Checking the whole list in the walk and keeping it in `state/lists/` makes opening 3.5 ms. Cost:
+a cold walk takes ~35 s per playlist (4 lookups at a time, 1.5 s pause between lists); most songs repeat across
+lists, so it speeds up.
+
+## Showing songs from another service before they're verified on YouTube Music
+
+**Tried:** not tried, ruled out by the owner up front (2026-12-01): "Do not add anything from Apple Playlists that
+we cannot verify is available on YouTube Music."
+**Verdict:** never; `match.js` decides. Artist, title and length (±max(4 s, 3%)) must agree, and neither title may be
+another version (live, remix, acoustic, karaoke…). A search row without an artist is checked on the song's own
+watch page first.

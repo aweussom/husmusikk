@@ -1,0 +1,19 @@
+[Unit]
+Description=Husmusikk: YouTube Music proxy (127.0.0.1:8796, HTTPS by tailscale serve)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/husmusikk
+Environment=HM_PORT=8796 HM_HOST=127.0.0.1 HM_GL=NO HM_HL=en HM_STATE=./state DENO_NO_UPDATE_CHECK=1 NO_COLOR=1
+ExecStart=/home/pi/.deno/bin/deno run --allow-net --allow-env=HM_PORT,HM_HOST,HM_STATE,HM_HL,HM_GL --allow-read=. --allow-write=./state main.js
+Restart=on-failure
+RestartSec=5
+# the radio station comes first on this Pi
+Nice=5
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

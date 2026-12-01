@@ -1,0 +1,104 @@
+# Husmusikk
+
+Music for the house, from a small computer at home: a Deno server (plain JavaScript, no dependencies, ~2,500
+lines) and a web app you install on an Android phone.
+
+- **Apple Music's editorial side**: charts (Top 100 Norway, Global, …), editorial playlists, genres and moods, and
+  Apple's **Sing** lists, played from **YouTube Music**. Every song is checked to be the same recording on
+  YouTube Music before it's shown; what can't be verified is left out, and the page says how many.
+- **Radio that stays on topic**: a station is built from Apple's *similar artists* for the song's artist and their
+  top songs (official audio, no live versions), not from YouTube's radio.
+- Search, albums, artists, a queue, liked and disliked songs, your own playlists, lock-screen and headset
+  controls, playback that keeps going with the screen off.
+
+The phone only talks to your server. The server asks YouTube Music and Apple Music the way their own web pages
+and apps do and passes the audio through, so they see your home address, never the phone's. No Google or Apple
+account, no ads.
+
+The YouTube engine (visitor identity, the player-client chain, stream lookup) is ported from
+[TubeHaus](https://github.com/biolend83/tubehaus) by biolend83 (AGPL-3.0), music-only. Thank you.
+
+> **Mind:** this uses YouTube's and Apple's undocumented web interfaces. They change without notice, and using
+> them this way is a grey area under their terms. It's meant for a household's own use. `deno task check` tells
+> you which step broke when one does.
+
+## Run your own
+
+You need an always-on Linux machine at home (a Raspberry Pi 4/5 is plenty: the server uses about 55 MB of
+memory) and HTTPS in front of it, because an installable web app and its service worker require HTTPS.
+[Tailscale](https://tailscale.com) gives you both a private network and a certificate with one command, and
+keeps the server off the open internet. **There is no login**: don't expose it publicly.
+
+1. **Deno 2** on the server: `curl -fsSL https://deno.land/install.sh | sh` (installs to `~/.deno/bin`).
+2. **Copy the repo** to the server, e.g. `/home/pi/husmusikk`, and try it: `deno task start`, then
+   `curl http://127.0.0.1:8796/api/health`.
+3. **Set your country** if you're not in Norway: `HM_GL` is a two-letter country code. It decides what YouTube
+   Music answers for and which Apple Music storefront is read (charts, playlists).
+4. **Run it as a service**: `deploy/husmusikk.service` is a systemd unit (user `pi`, `/home/pi/husmusikk`; edit
+   those to match). It runs at low priority with a 300 MB memory cap, so it doesn't disturb anything else.
+5. **HTTPS on your tailnet only**: `sudo tailscale serve --bg --https=8444 http://127.0.0.1:8796`.
+   The address is then `https://<machine>.<tailnet>.ts.net:8444`.
+6. **On the phone**: the Tailscale app, signed in to the same tailnet, with **Use Tailscale DNS** on. Open the
+   address in Chrome → menu → **Add to Home screen** → **Install**.
+
+`deploy/deploy.sh` does 2, 4 and 5 over ssh from a development machine:
+
+```sh
+HM_DEPLOY_HOST=my-pi deploy/deploy.sh --install   # first time: copy, systemd unit, tailscale serve
+HM_DEPLOY_HOST=my-pi deploy/deploy.sh             # later: copy and restart
+```
+
+On the server: `journalctl -u husmusikk -f`, `systemctl restart husmusikk`.
+
+### Settings (environment)
+
+| | default | |
+|---|---|---|
+| `HM_GL` | `NO` | country (YouTube Music answers, Apple Music storefront) |
+| `HM_HL` | `en` | language of YouTube Music's answers |
+| `HM_PORT`, `HM_HOST` | `8796`, `127.0.0.1` | where it listens; keep it on localhost behind the HTTPS proxy |
+| `HM_STATE` | `./state` | what it keeps: visitor identity, verified songs, checked playlists, covers, pages |
+
+### Develop
+
+```sh
+deno task start     # http://127.0.0.1:8796
+deno task test      # parsers and the same-recording rule against saved answers (also: node --test test/*.js)
+deno task check     # live check against YouTube, one line per step; run it on the server
+```
+
+`CLAUDE.md` has the invariants (each measured) and how to work on the code; `TODONT.md` what was tried and
+dropped, and why; `TODO.md` what's next.
+
+## Use it
+
+- **Home**: charts and editorial playlists first, then new albums and more.
+- **Search**: the search box, and the genre tiles under it (Sing, Pop, Rock & metal, … Moods, Decades & seasons).
+- **Library**: liked songs, your playlists, saved playlists and albums, artists you've visited.
+- Tap a song in search: it plays, then a station follows. Tap a song in a list: the list plays from there. When a
+  queue runs out, a station from the last song is added.
+- In the player: ⊕ add to a playlist (✓ when it's on one already; the suggested name is the list you're playing
+  from), 👎 dislike (skipped, never played again), ♡ like.
+- `⋯` on any song: add to playlist, play next, add to queue, start radio, go to album/artist, like, dislike.
+- Likes, dislikes, playlists and history are kept on the phone (localStorage).
+
+## API
+
+| | |
+|---|---|
+| `GET /api/home` | `{shelves}`: charts, editorial playlists, new albums |
+| `GET /api/genre?id=rock` | `{name, songs, shelves}` (ids in `public/genres.js`) |
+| `GET /api/search?q=` | `{songs, artists, albums, playlists}` |
+| `GET /api/suggest?q=` | `["…"]` |
+| `GET /api/album?id=MPRE…/VL…/OLAK…/pl.…` | `{title, artist, art, songs}`; `pl.…` is an Apple playlist: `{songs, total, checked, pending, left, arts}` |
+| `GET /api/artist?id=UC…` | `{name, art, songs, shelves, radioId, shuffleId, allSongsId}` |
+| `GET /api/radio?v=<id>&artist=&title=` or `?artist=` | `[song]`: a station from Apple's similar artists |
+| `GET /api/radio?list=RDEM…` | `[song]`: YouTube Music's own artist radio/shuffle |
+| `GET /api/prepare?v=<id>` | looks the stream up ahead of time |
+| `GET /stream/<id>` | the audio (Opus/WebM, AAC/MP4 fallback), byte ranges |
+| `GET /api/health` | |
+
+## License
+
+[AGPL-3.0](LICENSE), as TubeHaus. If you let others use your server over a network, the AGPL asks you to offer
+them the source; the app's Library page links to this repository.

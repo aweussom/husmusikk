@@ -1,0 +1,50 @@
+# Husmusikk: how to work on it
+
+Read `TODONT.md` before proposing anything structural.
+
+## Layout
+
+- `yt.js`: talking to YouTube. InnerTube calls, visitor identity, the player-client chain, stream lookup cache.
+- `music.js`: pure parsers, WEB_REMIX JSON to `{song}` / `{card}` objects. No network, no Deno: tested under
+  Deno and Node against `test/fixtures/` (real answers, trimmed, saved 2026-12-01 from Norway).
+- `main.js`: `Deno.serve`. JSON API with a TTL cache (stale served if YouTube fails), `/stream/<id>` proxy, static `public/`.
+- `public/`: the page. Vanilla JS, hash routes, no build step.
+- `explore.js`: content to browse: home, genre pages (`public/genres.js` is the map), Apple Music playlists made
+  playable (each song verified with `match.js`), kept in `state/lists/`, walked in the background, playlist covers.
+- `apple.js`: pure parsers for music.apple.com pages (`serialized-server-data`). `match.js`: the same-recording rule.
+- `check.js`: the live check. Run it on the Pi after any change to `yt.js` or `music.js`.
+
+## Invariants (each one measured, 2026-12-01, from radio-ai-9)
+
+- **Every player request carries `visitorData`** (context + `X-Goog-Visitor-Id`). Without one, VISIONOS
+  answers `LOGIN_REQUIRED` "Sign in to confirm you're not a bot"; with one, OK in ~110 ms.
+- **Always send a `Range` header to googlevideo.** Without one the download is throttled to ~33 KB/s
+  (112 s for a 3.7 MB song); with `Range: bytes=0-<size-1>` the same file takes ~0.4 s. `main.js` turns
+  a request with no Range into a full explicit range upstream.
+- **Stream URLs only work from the address that asked for them**, so the audio must go through this
+  server; the phone can never be handed a googlevideo URL.
+- **Parse by structure, not by labels.** Unfiltered search is a flat list of rows (no shelves since late
+  2026); a row's kind comes from `pageType` / `musicVideoType` / the presence of a `videoId`, and credits
+  from which runs link to `UC…` (artist) or `MPRE…` (album). Texts like "Song • …" are localized.
+- Songs come from the songs-filtered search (`params` in `main.js`): unfiltered rows often lack the artist.
+- The server binds `127.0.0.1` and is reached only through `tailscale serve` (tailnet only). There is no
+  login: don't expose it with Funnel or a router port without adding one.
+
+- **Apple first, YouTube Music fills gaps** (the owner: "YouTube is a mess"). The page never names a source.
+- **Nothing from Apple is shown unverified** (owner rule, see TODONT). Apple artwork is never shown (owner).
+- **Answer at once, refresh behind**: home/genre/album/artist answers and kept Apple lists are served even when old;
+  the fresh one is fetched in the background. State on disk: `found.json` (song lookups), `lists/`, `covers.json`, `pages.json`.
+
+## When YouTube breaks it
+
+1. `deno task check` on the Pi says which step fails.
+2. Player failures: update the client versions in `PLAYERS` (`yt.js`). TubeHaus' `ENG_PLAYERS` and yt-dlp's
+   `_base.py` are where current values show up first.
+3. Parser failures: save a fresh answer (see how `test/fixtures` were made: trim `menu`, tracking params)
+   and fix `music.js` against it, with a test.
+
+## Conventions
+
+- Plain JS modules, no npm/JSR dependencies.
+- Deno permissions stay narrow (`deno.json` tasks and the systemd unit list them).
+- The radio station on the same Pi comes first: the unit runs at `Nice=5` with `MemoryMax=300M`.

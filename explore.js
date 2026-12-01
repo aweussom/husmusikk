@@ -1,0 +1,377 @@
+// Content to browse: the home shelves, genre pages, and Apple Music playlists made playable.
+// Apple Music's editorial playlists come first (the owner: "YouTube is a mess"); YouTube Music fills in where
+// Apple has nothing (a genre without an Apple curator, new albums). The page never says which is which.
+// Apple's songs are only shown once each is verified on YouTube Music (match.js).
+import * as yt from "./yt.js";
+import * as m from "./music.js";
+import * as A from "./apple.js";
+import * as match from "./match.js";
+import { GENRES } from "./public/genres.js";
+
+const log = (...a) => yt.config.log(...a);
+const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const SONGS = "EgWKAQIIAWoQEBAQBRAJEAoQBBAVEA4QEQ==";
+const MIN = 60e3, HOUR = 60 * MIN;
+const storefront = () => yt.config.gl.toLowerCase();
+
+/** a music.apple.com page's data */
+async function apple(path) {
+  const r = await fetch(`https://music.apple.com/${storefront()}/${path}`, { headers: { "User-Agent": UA, "Accept-Language": "en" }, signal: AbortSignal.timeout(20e3) });
+  if (r.status === 404) { await r.body?.cancel(); throw new yt.YtError("Apple Music doesn't have that", 404); }
+  if (!r.ok) { await r.body?.cancel(); throw new yt.YtError(`Apple Music answered ${r.status}`, 502); }
+  const d = A.pageData(await r.text());
+  if (!d) throw new yt.YtError("Apple Music's page has changed", 502);
+  return d;
+}
+
+/** YouTube Music browse shelves: [{ title, items: [card], songs: [song] }] */
+function ytShelves(d) {
+  const out = [];
+  for (const s of [...m.all(d, "musicCarouselShelfRenderer"), ...m.all(d, "gridRenderer")]) {
+    const title = m.txt(s.header?.musicCarouselShelfBasicHeaderRenderer?.title) || m.txt(s.header?.gridHeaderRenderer?.title);
+    const list = s.contents || s.items || [];
+    const items = list.map((c) => m.tile(c?.musicTwoRowItemRenderer)).filter(Boolean);
+    const songs = list.map((c) => c?.musicResponsiveListItemRenderer && m.songRow(c.musicResponsiveListItemRenderer)).filter(Boolean);
+    if (title && (items.length || songs.length)) out.push({ title, items, songs });
+  }
+  return out;
+}
+const NOT_MUSIC = /video|radio|interview|episode|live now|concert|spatial|coming soon|essential albums|artists we love/i;
+const keep = (s) => !NOT_MUSIC.test(s.title) && !s.items.every((c) => c.kind === "video");
+
+/** a and b's items taken in turn, no id twice */
+function interleave(...lists) {
+  const out = [], seen = new Set();
+  for (let i = 0; lists.some((l) => i < l.length); i++) {
+    for (const l of lists) if (i < l.length && !seen.has(l[i].id)) { seen.add(l[i].id); out.push(l[i]); }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- home
+export async function home() {
+  const [ab, yh, yn] = await Promise.all([
+    apple("browse").then(A.shelves).catch((e) => (log(`home: apple ${e.message}`), [])),
+    yt.call("browse", { browseId: "FEmusic_home" }, { music: true }).then(async (d) => {
+      const tok = m.first(d, "nextContinuationData")?.continuation || m.first(d, "continuationCommand")?.token;
+      const more = tok ? await yt.call("browse", { continuation: tok }, { music: true }).catch(() => ({})) : {};
+      return [...ytShelves(d), ...ytShelves(more)];
+    }).catch((e) => (log(`home: yt ${e.message}`), [])),
+    yt.call("browse", { browseId: "FEmusic_new_releases" }, { music: true }).then(ytShelves).catch(() => []),
+  ]);
+  const charts = ab.find((s) => /top 100/i.test(s.title));
+  const rest = ab.filter((s) => s !== charts && keep(s));
+  const newAlbums = yn.find((s) => /albums/i.test(s.title));
+  const shelves = [];
+  if (charts) shelves.push({ title: "Top charts", items: charts.items });
+  shelves.push(...rest.slice(0, 3));
+  if (newAlbums) shelves.push({ title: "New albums & singles", items: newAlbums.items });
+  shelves.push(...rest.slice(3));
+  shelves.push(...yh.filter(keep).map((s) => ({ title: s.title, items: s.items })).filter((s) => s.items.length));
+  return { shelves };
+}
+
+// ---------------------------------------------------------------- genres
+let moodMap = null, moodAt = 0;
+async function ytGenre(label) {
+  if (!moodMap || Date.now() - moodAt > 24 * HOUR) {
+    const d = await yt.call("browse", { browseId: "FEmusic_moods_and_genres" }, { music: true });
+    moodMap = Object.fromEntries(m.all(d, "musicNavigationButtonRenderer").map((b) => [m.txt(b.buttonText), b.clickCommand?.browseEndpoint]));
+    moodAt = Date.now();
+  }
+  const ep = moodMap[label];
+  if (!ep) return [];
+  return ytShelves(await yt.call("browse", { browseId: ep.browseId, params: ep.params }, { music: true }));
+}
+
+export async function genre(id) {
+  const g = GENRES[id];
+  if (!g) throw new yt.YtError("no such genre", 404);
+  const [ap, ys] = await Promise.all([
+    g.apple ? apple(`curator/${g.apple}`).then(A.shelves).catch((e) => (log(`genre ${id}: apple ${e.message}`), [])) : [],
+    g.yt ? ytGenre(g.yt).catch((e) => (log(`genre ${id}: yt ${e.message}`), [])) : [],
+  ]);
+  const apl = ap.filter(keep);
+  const yPlay = ys.filter((s) => keep(s) && /playlist/i.test(s.title));
+  const songs = ys.find((s) => s.songs.length)?.songs || [];
+  const albums = ys.find((s) => /album/i.test(s.title));
+  const shelves = [];
+  if (apl.length) {
+    shelves.push(...apl);
+    // YouTube Music's own playlists only after Apple's, and only when Apple's are few
+    if (apl.reduce((n, s) => n + s.items.length, 0) < 20 && yPlay.length) shelves.push({ title: "More playlists", items: interleave(...yPlay.map((s) => s.items)) });
+  } else {
+    shelves.push(...yPlay.map((s) => ({ title: s.title, items: s.items })));
+  }
+  if (albums) shelves.push({ title: "Albums", items: albums.items });
+  return { id, name: g.label, family: g.family, songs: apl.length ? [] : songs.slice(0, 20), shelves };
+}
+
+// ---------------------------------------------------------------- Apple songs, made playable
+// A lookup per song (~110 ms each, four at a time); what was found is remembered on disk, so a playlist seen
+// before, or one sharing songs with another, opens at once.
+let found = null, dirty = false; // key -> { s: song | null, at }
+const FOUND_DAYS = 60, MISS_DAYS = 3;
+export let stateDir = "./state";
+export function setStateDir(d) { stateDir = d; }
+
+function loadFound() {
+  if (found) return;
+  found = new Map();
+  try {
+    const now = Date.now();
+    for (const [k, v] of Object.entries(JSON.parse(Deno.readTextFileSync(`${stateDir}/found.json`)))) {
+      if (now - v.at < (v.s ? FOUND_DAYS : MISS_DAYS) * 24 * HOUR) found.set(k, v);
+    }
+  } catch { /* first run */ }
+}
+function saveFound() {
+  if (dirty) return;
+  dirty = true;
+  setTimeout(() => {
+    dirty = false;
+    try { Deno.writeTextFileSync(`${stateDir}/found.json`, JSON.stringify(Object.fromEntries(found))); } catch (e) { log(`found.json: ${e.message}`); }
+  }, 5000);
+}
+
+let running = 0;
+const waiting = [];
+async function slot(fn) {
+  while (running >= 4) await new Promise((r) => waiting.push(r));
+  running++;
+  try { return await fn(); } finally { running--; waiting.shift()?.(); }
+}
+
+/** the YouTube Music song that is this track, or null (null also when the lookup failed; then it's not remembered) */
+async function lookUp(t) {
+  loadFound();
+  const k = match.key(t);
+  const hit = found.get(k);
+  if (hit) return hit.s;
+  try {
+    const d = await slot(() => yt.call("search", { query: `${t.artist.split(/,|&/)[0]} ${t.title}`, params: SONGS }, { music: true }));
+    const songs = m.searchSongs(d);
+    let s = match.pick(t, songs);
+    // a row without its artist: the song's own watch page says who it is
+    for (const u of s ? [] : match.unsure(t, songs)) {
+      const q = m.queue(await slot(() => yt.call("next", { videoId: u.id }, { music: true })))[0];
+      if (q?.id === u.id && match.same(t, { ...u, artist: q.artist, artistId: q.artistId, album: u.album || q.album, albumId: u.albumId || q.albumId })) {
+        s = { ...u, artist: q.artist, artistId: q.artistId, album: u.album || q.album, albumId: u.albumId || q.albumId };
+        break;
+      }
+    }
+    found.set(k, { s, at: Date.now() });
+    saveFound();
+    return s;
+  } catch (e) {
+    log(`look up "${t.artist} – ${t.title}": ${e.message}`);
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------- Apple playlists, kept on the Pi
+// A playlist checked in full is kept in state/lists/<id>.json and served from there at once. When it's older than
+// LIST_FRESH it's still served, and a fresh check runs in the background for the next time (the owner: "only if the
+// cache is invalidated, reload the actual list, in the background"). A background walk checks every playlist the
+// pages list, so most are ready before they're opened. The walk also gives each its cover (see dress()).
+const LIST_FRESH = 6 * HOUR;
+const jobs = new Map(); // pl.… -> Promise<job> while a check runs; job: { at, head, res, done, finished }
+let covers = null; // pl.… -> { arts: [4 urls] | null, at } — the index of what's kept, and the covers
+let coversDirty = false;
+
+const listFile = (id) => `${stateDir}/lists/${id}.json`;
+function savedList(id) {
+  try { return JSON.parse(Deno.readTextFileSync(listFile(id))); } catch { return null; }
+}
+function loadCovers() {
+  if (covers) return;
+  covers = new Map();
+  try { Deno.mkdirSync(`${stateDir}/lists`, { recursive: true }); } catch { /* there */ }
+  try { for (const [k, v] of Object.entries(JSON.parse(Deno.readTextFileSync(`${stateDir}/covers.json`)))) covers.set(k, v); } catch { /* first run */ }
+}
+function saveCovers() {
+  if (coversDirty) return;
+  coversDirty = true;
+  setTimeout(() => {
+    coversDirty = false;
+    try { Deno.writeTextFileSync(`${stateDir}/covers.json`, JSON.stringify(Object.fromEntries(covers))); } catch (e) { log(`covers.json: ${e.message}`); }
+  }, 5000);
+}
+
+/** the pictures of the first four songs that come from different albums */
+export function mosaic(songs) {
+  const out = [], seen = new Set();
+  for (const s of songs) {
+    if (!s?.art) continue;
+    const k = s.albumId || s.art;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(s.art);
+    if (out.length === 4) break;
+  }
+  return out;
+}
+const coverOf = (id) => (loadCovers(), covers.get(id)?.arts || null);
+
+/** what the page gets for a job, finished or not */
+function view(j) {
+  const seen = new Set();
+  const songs = j.res.filter((s) => s && !seen.has(s.id) && seen.add(s.id));
+  const total = j.head.tracks.length, m4 = mosaic(songs);
+  return {
+    id: j.head.id, kind: "playlist", title: j.head.title, sub: j.head.sub, info: j.head.info, art: j.head.art,
+    songs, total, checked: j.done, pending: j.done < total, left: j.res.filter((s) => s === null).length,
+    arts: m4.length === 4 ? m4 : coverOf(j.head.id), at: j.at,
+  };
+}
+
+/** read the playlist and check every song; when done it's kept on disk and its cover set */
+function startJob(id) {
+  const p = (async () => {
+    const head = A.playlist(await apple(`playlist/x/${id}`), id);
+    const j = { at: Date.now(), head, res: [], done: 0 };
+    j.finished = Promise.all(head.tracks.map((t, i) => lookUp(t).then((s) => { j.res[i] = s; j.done++; }))).then(() => {
+      const v = view(j);
+      try { Deno.writeTextFileSync(listFile(id), JSON.stringify({ ...v, pending: false })); } catch (e) { log(`list ${id}: ${e.message}`); }
+      loadCovers();
+      covers.set(id, { arts: v.arts?.length === 4 ? v.arts : null, at: j.at });
+      saveCovers();
+      jobs.delete(id);
+    });
+    return j;
+  })();
+  jobs.set(id, p);
+  p.catch((e) => { jobs.delete(id); log(`list ${id}: ${e.message}`); });
+  return p;
+}
+
+export async function applePlaylist(id) {
+  loadCovers();
+  const kept = savedList(id);
+  if (kept) {
+    if (Date.now() - kept.at > LIST_FRESH && !jobs.has(id)) startJob(id).catch(() => {}); // fresh one for next time
+    return { ...kept, pending: false };
+  }
+  return view(await (jobs.get(id) || startJob(id)));
+}
+
+// the walk: one playlist at a time, a pause between, so YouTube and Apple see one slow reader
+const walkQueue = new Set();
+let walking = false;
+function want(id) {
+  loadCovers();
+  const c = covers.get(id);
+  if ((c && Date.now() - c.at < LIST_FRESH) || jobs.has(id) || walkQueue.has(id)) return;
+  walkQueue.add(id);
+  if (!walking) walk();
+}
+async function walk() {
+  walking = true;
+  let n = 0;
+  const t0 = Date.now();
+  while (walkQueue.size) {
+    const id = walkQueue.values().next().value;
+    walkQueue.delete(id);
+    try {
+      const j = await (jobs.get(id) || startJob(id));
+      await j.finished;
+      n++;
+    } catch { /* logged by the job */ }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  log(`walk: ${n} playlists checked in ${Math.round((Date.now() - t0) / 1000)} s`);
+  walking = false;
+}
+
+/** a page's playlist cards with their cover if known; the ones without are queued for the walk */
+export function dress(data) {
+  loadCovers();
+  const card = (c) => {
+    if (c.kind !== "playlist" || !/^pl\./.test(c.id)) return c;
+    const arts = coverOf(c.id);
+    if (!arts) want(c.id);
+    return arts ? { ...c, arts } : c;
+  };
+  return { ...data, shelves: (data.shelves || []).map((s) => ({ ...s, items: s.items.map(card) })) };
+}
+
+// ---------------------------------------------------------------- radio, the Apple way
+// YouTube Music's own radio drifts (the owner: from Sigrid Moldestad to Uzbek throat singers). Apple's stations are
+// for subscribers only, but what they're made from is public: Apple's "Similar Artists" for the song's artist.
+// A station here: the seed artist and each similar artist's top songs (YouTube Music's songs search: official
+// audio, not videos), no live/remix versions unless the seed is one, taken in turns, the seed artist every ~4th.
+const ITUNES = "https://itunes.apple.com/search";
+
+/** Apple's artist id for this artist (via a song of theirs when the title is known), or "" */
+async function appleArtist(artist, title) {
+  const ask = async (term, entity) => {
+    const u = `${ITUNES}?term=${encodeURIComponent(term)}&entity=${entity}&country=${storefront()}&limit=10`;
+    const r = await fetch(u, { signal: AbortSignal.timeout(10e3) });
+    if (!r.ok) { await r.body?.cancel(); throw new yt.YtError(`iTunes answered ${r.status}`, 502); }
+    return (await r.json()).results || [];
+  };
+  const first = artist.split(/,|&/)[0].trim();
+  if (title) {
+    const hit = (await ask(`${first} ${title}`, "song")).find((x) => match.sameArtist(x.artistName, first));
+    if (hit) return String(hit.artistId);
+  }
+  const a = (await ask(first, "musicArtist")).find((x) => match.norm(x.artistName) === match.norm(first));
+  return a ? String(a.artistId) : "";
+}
+
+/** Apple's similar artists' names */
+async function similarTo(appleId) {
+  const d = await apple(`artist/x/${appleId}`);
+  let names = [];
+  const walk = (o) => {
+    if (names.length || !o || typeof o !== "object") return;
+    if (Array.isArray(o.items) && /similar/i.test(o.header?.item?.titleLink?.title || o.header?.item?.title || "")) {
+      names = o.items.map((i) => i.title || i.titleLinks?.[0]?.title).filter(Boolean);
+      return;
+    }
+    for (const v of Object.values(o)) walk(v);
+  };
+  walk(d);
+  return names;
+}
+
+/** an artist's top songs on YouTube Music, theirs only, one version of each */
+async function topSongs(name, { live = false, n = 6 } = {}) {
+  const d = await slot(() => yt.call("search", { query: name, params: SONGS }, { music: true }));
+  const out = [], titles = new Set();
+  for (const s of m.searchSongs(d)) {
+    if (s.video || !match.sameArtist(s.artist, name) || (!live && match.isVersion(s.title))) continue;
+    const t = match.norm(s.title);
+    if (titles.has(t)) continue;
+    titles.add(t);
+    out.push(s);
+    if (out.length === n) break;
+  }
+  return out;
+}
+
+/** the ingredients for a station (kept a while by the caller): the seed artist's songs and each similar's */
+export async function stationPools(artist, title = "", live = false) {
+  const id = await appleArtist(artist, title);
+  const similar = id ? (await similarTo(id)).slice(0, 12) : [];
+  if (!similar.length) return null;
+  const [own, ...others] = await Promise.all([artist.split(/,|&/)[0].trim(), ...similar].map((a) => topSongs(a, { live }).catch(() => [])));
+  return { own, others: others.filter((p) => p.length), similar };
+}
+
+/** a station from the pools: the seed first, then turns among the similar artists, the seed artist every 4th */
+export function mix(pools, seed) {
+  const rnd = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((p) => p[1]);
+  const own = rnd(pools.own.filter((s) => s.id !== seed?.id));
+  const others = rnd(pools.others).map((p) => rnd(p));
+  const out = seed ? [seed] : [], seen = new Set(out.map((s) => s.id));
+  const add = (s) => { if (s && !seen.has(s.id)) { seen.add(s.id); out.push(s); } };
+  for (let round = 0; out.length < 60 && (own.length || others.some((p) => p.length)); round++) {
+    for (const p of others) {
+      add(p.shift());
+      if (out.length % 4 === 0) add(own.shift());
+    }
+    if (!others.some((p) => p.length)) while (own.length) add(own.shift());
+  }
+  return out;
+}
