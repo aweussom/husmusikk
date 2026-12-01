@@ -21,12 +21,16 @@
   unused); Safari doesn't say Wi-Fi vs mobile, so the listener starts it. Size: AAC ~128 kbps ≈ 4 MB a song,
   ~400 MB for a 100-song list. Pair with the Pi's disk cache (below) so phone, Mac and kitchen don't each ask
   YouTube, and pace the Pi's fetches. Same HTTPS + Home Screen ground as the Drive sync.
-- **Docker, for others (and future-me)**: a `Dockerfile` on `denoland/deno` (arm64 exists, so the Pi works) with
-  the narrow `--allow-*` flags in `CMD`, and a `compose.yaml` with `state/` as a volume and the secrets as
-  `env_file`. The radio-ai-9 install stays on systemd. Snags: the LAN listener reads the host's network cards
-  (`Deno.networkInterfaces`), which a container doesn't see, so either `network_mode: host` or a setting for the
-  LAN address (`HM_LAN_HOST`). Tailscale serve stays on the host. The YouTube wall is about the home IP, same in
-  or out of Docker. Add a README section "Run it in Docker" next to the systemd one.
+- **Move to Docker on 9c98 (172.16.172.2), open to the internet** (decided 2026-12-01: through Tailscale a phone
+  away from home went via the Helsinki relay, and a song could take longer to start than to play). Built and
+  tested on the workstation the same day: `Dockerfile`, `compose.yaml` (Caddy + Husmusikk), sign-in with Google
+  (`auth.js`), `HM_CRAWL=off` for a second install. Left: a Google OAuth client (Web application, redirect URIs
+  `https://tommytube.duckdns.org/auth/callback` and `http://localhost:8080/auth/callback`); a fresh SD card in
+  9c98 with Docker; the router (Ubiquiti) forwarding 80 and 443 to 9c98, and the name working at home too
+  (`tommytube.duckdns.org` from inside answered with the router's own UI: needs hairpin NAT or a local DNS
+  entry, or the kitchen radio and phones on Wi-Fi can't reach it); copy `state/` over from radio-ai-9 (found,
+  checked lists, covers) so the new one doesn't search everything again; then radio-ai-9's Husmusikk off. The
+  LAN listener isn't used in Docker (everything signs in, the kitchen radio too: the owner's choice).
 - **Search, next steps**: the Pi's own index (`search.js`, from tabtabtab) is live and merged with YouTube Music's.
   Suggestions while typing come from it too (`localSuggest`). Still open: artist pictures in the index,
   more aliases as gaps show up (`ALIASES` in `search.js`), and Apple's own search for artists/playlists the crawl

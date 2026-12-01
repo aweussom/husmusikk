@@ -16,6 +16,8 @@ const store = {
 };
 async function api(what, params = {}) {
   const r = await fetch(`/api/${what}?${new URLSearchParams(params)}`);
+  // signed out (sign-in with Google is on, auth.js): to Google and back to this page
+  if (r.status === 401) { location.href = `/auth/login?next=${encodeURIComponent("/" + location.hash)}`; throw new Error("signing in"); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
   return j;
@@ -1017,7 +1019,12 @@ const pages = {
       ${places.length ? `<h2 class="sec">Artists you've visited</h2><div class="rows">${places.map(row).join("")}</div>` : ""}
       <p class="note" id="usage"></p>
       <p class="note">Husmusikk is free software (AGPL-3.0): <a href="https://github.com/aweussom/husmusikk" target="_blank" rel="noopener">source code</a>.
-      <span id="build">${myVersion ? `Build ${esc(myVersion)}.` : ""}</span></p>`;
+      <span id="build">${myVersion ? `Build ${esc(myVersion)}.` : ""}</span></p>
+      <p class="note" id="me"></p>`;
+    api("me").then((m) => {
+      const e = $("#me");
+      if (e && m.email) e.innerHTML = `Signed in as ${esc(m.email)}. <a href="/auth/logout">Sign out</a>`;
+    }).catch(() => {});
     const n = Object.keys(off.lists()).length;
     if (n && navigator.storage?.estimate) off.ready.then(() => navigator.storage.estimate()).then(({ usage, quota }) => {
       const u = $("#usage");

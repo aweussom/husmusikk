@@ -1,0 +1,37 @@
+# Husmusikk open to the internet, with a real certificate and sign-in with Google:
+#   cp .env.example .env     (your address, Google client, allowed accounts; see README "Run it in Docker")
+#   HM_VERSION=$(git describe --always --dirty) docker compose up -d --build
+#
+#   caddy      ports 80 and 443; gets and renews the Let's Encrypt certificate for HM_SITE
+#   husmusikk  the server; its state (verified songs, sessions, …) in ./state
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "${HM_HTTP_BIND:-80}:80"
+      - "${HM_HTTPS_BIND:-443}:443"
+    environment:
+      HM_SITE: ${HM_SITE:?set HM_SITE in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - husmusikk
+
+  husmusikk:
+    build:
+      context: .
+      args:
+        VERSION: ${HM_VERSION:-dev}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./state:/app/state
+
+volumes:
+  caddy-data:
+  caddy-config:

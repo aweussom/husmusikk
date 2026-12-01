@@ -37,14 +37,14 @@ self.addEventListener("fetch", (e) => {
     }
     return;
   }
-  if (u.pathname.startsWith("/api/")) return;
+  if (u.pathname.startsWith("/api/") || u.pathname.startsWith("/auth/")) return; // sign-in pages are never "the page"
   if (u.pathname.startsWith("/stream/")) {
     if (songs.has(u.pathname) || !navigator.onLine) e.respondWith(fromSongs(e.request, u.pathname));
     return;
   }
   const key = e.request.mode === "navigate" ? "/" : e.request;
   e.respondWith(fetch(e.request).then((r) => {
-    if (r.ok) { const copy = r.clone(); caches.open(SHELL).then((c) => c.put(key, copy)); }
+    if (r.ok && !r.redirected) { const copy = r.clone(); caches.open(SHELL).then((c) => c.put(key, copy)); }
     return r;
   }).catch(() => caches.match(key).then((hit) => hit || Response.error())));
 });

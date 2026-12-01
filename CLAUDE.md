@@ -57,6 +57,11 @@ Read `TODONT.md` before proposing anything structural.
 - **Nothing from Apple is shown unverified** (owner rule, see TODONT). Apple artwork is never shown (owner).
 - **Answer at once, refresh behind**: home/genre/album/artist answers and kept Apple lists are served even when old;
   the fresh one is fetched in the background. State on disk: `found.json` (song lookups), `lists/`, `covers.json`, `pages.json`.
+- **Open to the internet only with sign-in on** (`auth.js`, Docker/Caddy): `/api/*` and `/stream/*` are never
+  served without a session, or the house becomes an open YouTube proxy. The page's own files stay open (public
+  repo; a Home Screen app installs and its offline copy starts). Loopback without a proxy header passes (deploy
+  checks). `sw.js` never treats `/auth/*` or a redirected answer as the page. Two installs: radio-ai-9 (systemd,
+  Tailscale, sign-in off) until the move to 9c98 (Docker, `tommytube.duckdns.org`); `deploy.sh` is the Pi's.
 
 ## When YouTube breaks it
 

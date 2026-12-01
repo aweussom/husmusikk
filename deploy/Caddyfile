@@ -1,0 +1,8 @@
+# HM_SITE is the address: a name (music.example.org) gets a Let's Encrypt certificate by itself (ports 80 and 443
+# must reach this machine); "http://localhost" serves plain HTTP for a test.
+{$HM_SITE} {
+	reverse_proxy husmusikk:8796 {
+		# audio streams: pass each piece on at once
+		flush_interval -1
+	}
+}

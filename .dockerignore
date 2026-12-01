@@ -1,0 +1,6 @@
+state
+.git
+.env
+node_modules
+test
+version.txt

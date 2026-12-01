@@ -7,6 +7,7 @@ import * as m from "./music.js";
 import * as ex from "./explore.js";
 import * as match from "./match.js";
 import * as notify from "./notify.js";
+import * as auth from "./auth.js";
 import { GENRES } from "./public/genres.js";
 
 const env = (k, d) => Deno.env.get(k) ?? d;
@@ -34,6 +35,7 @@ const VERSION = (await Deno.readTextFile(new URL("./version.txt", import.meta.ur
 yt.config.hl = env("HM_HL", "en");
 yt.config.gl = env("HM_GL", "NO");
 await Deno.mkdir(STATE, { recursive: true });
+auth.setup({ stateDir: STATE, log: yt.config.log });
 yt.config.stateFile = `${STATE}/visitor.json`;
 ex.setStateDir(STATE);
 await ex.loadSeed(); // songs verified elsewhere (seed/found.json.gz in the repo), so they aren't searched again
@@ -316,6 +318,9 @@ async function handle(req, info) {
   const u = new URL(req.url);
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("no", { status: 405 });
   try {
+    const shut = await auth.gate(req, info, u); // sign-in with Google, when it's on (auth.js)
+    if (shut) return shut;
+    if (u.pathname === "/api/me") return json({ email: auth.who(req), signIn: auth.on() });
     const sm = /^\/stream\/([\w-]{11})$/.exec(u.pathname);
     if (sm) return await audio(req, sm[1]);
     const am = /^\/api\/(\w+)$/.exec(u.pathname);
@@ -359,9 +364,15 @@ function nightly() {
   setTimeout(() => crawl().finally(nightly), at.getTime() - Date.now());
 }
 
+// HM_CRAWL=off: no crawl of the genre pages (a second installation at the same home address, a test). What
+// someone opens is still checked and walked.
+const CRAWL = env("HM_CRAWL", "on") !== "off";
+
 if (import.meta.main) {
-  setTimeout(() => crawl(), 2 * MIN);
-  nightly();
+  if (CRAWL) {
+    setTimeout(() => crawl(), 2 * MIN);
+    nightly();
+  } else log("crawl off (HM_CRAWL=off)");
   Deno.serve({ port: PORT, hostname: HOST, onListen: ({ hostname, port }) => log(`husmusikk on http://${hostname}:${port} (gl=${yt.config.gl})`) }, handle);
   if (LAN_PORT) {
     for (const a of lanAddresses()) {

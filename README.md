@@ -71,6 +71,34 @@ HM_DEPLOY_HOST=my-pi deploy/deploy.sh             # later: copy and restart
 
 On the server: `journalctl -u husmusikk -f`, `systemctl restart husmusikk`.
 
+### Run it in Docker, open to the internet
+
+Behind Tailscale (above) a phone away from home may only reach the Pi through one of Tailscale's relays, and a
+song can take longer to start than to play. Open to the internet instead, the phone talks to your house directly.
+Then it needs a real certificate and a lock: `compose.yaml` runs **Caddy** (gets and renews a Let's Encrypt
+certificate) in front of Husmusikk, and everything but the page's own files asks for **sign-in with Google**, for
+the accounts you list.
+
+1. **A name for your home address**: your own domain, or a free one at [DuckDNS](https://www.duckdns.org) kept up
+   to date by your router or a small script.
+2. **Your router**: forward ports 80 and 443 to the machine. Phones at home use the same name: the router has to
+   send it back inside (hairpin NAT / NAT loopback), or a local DNS entry points the name at the machine. Without
+   either, at home the name reaches the router's own page.
+3. **A Google sign-in client**: [console.cloud.google.com](https://console.cloud.google.com) → APIs & Services →
+   Credentials → Create credentials → OAuth client ID → *Web application*. Authorized redirect URI:
+   `https://<your name>/auth/callback`.
+4. **Settings**: `cp .env.example .env`, then fill in `HM_SITE`, `HM_PUBLIC_URL`, the client id and secret, and
+   `HM_ALLOW` (the Google accounts that may sign in). `.env` stays out of git.
+5. **Start**: `HM_VERSION=$(git describe --always --dirty) docker compose up -d --build`.
+   Logs: `docker compose logs -f husmusikk`. Update: `git pull`, then the same line again.
+
+To try it on your own machine first: the test lines in `.env.example` (plain HTTP on `http://localhost:8080`),
+with `http://localhost:8080/auth/callback` as a second redirect URI on the client, and `HM_CRAWL=off` if another
+Husmusikk already runs from the same home address.
+
+A Home Screen app or a kiosk signs in once; the session lasts a year (`state/sessions.json`; taking an account off
+`HM_ALLOW` shuts it out at once). Offline downloads keep playing signed out.
+
 ### Settings (environment)
 
 | | default | |
@@ -81,6 +109,8 @@ On the server: `journalctl -u husmusikk -f`, `systemctl restart husmusikk`.
 | `HM_LAN_PORT` | `0` (off) | also plain HTTP on this port of every LAN address, e.g. `8444` to match the HTTPS port |
 | `HM_CRAWL_PER_DAY` | `0` (no cap) | a daily cap on background searches (the crawl and the walk), e.g. `1000` if your household uses YouTube from the same address; your own use isn't counted |
 | `HM_SMTP_USER`, `HM_SMTP_PASS` (`HM_SMTP_HOST`, `HM_SMTP_PORT`), or `HM_BREVO_KEY`; `HM_ALERT_TO`, `HM_ALERT_FROM` | (none) | mail on a YouTube wall (step 8); keep them in `/etc/husmusikk.env`, not here |
+| `HM_GOOGLE_CLIENT_ID`, `HM_GOOGLE_CLIENT_SECRET`, `HM_PUBLIC_URL`, `HM_ALLOW` | (none: sign-in off) | sign-in with Google, for an installation open to the internet (Docker, above) |
+| `HM_CRAWL` | `on` | `off`: no crawl of the genre pages (a second installation at the same home address) |
 | `HM_STATE` | `./state` | what it keeps: visitor identity, verified songs, checked playlists, covers, pages |
 
 ### Develop
@@ -157,6 +187,8 @@ Times are Europe/Oslo, from the commits.
   Pi knows which build every phone, browser and kitchen radio out there is running.
 - **2026-12-01 16:55** — Offline: download a playlist, album or your likes and play them without the Pi. A
   Disliked songs list, and 👎 can be taken back.
+- **2026-12-01 21:50** — Runs in Docker with Caddy (a real certificate) and sign-in with Google, so phones can
+  reach it straight from the internet instead of through Tailscale's relays. Tested on a workstation.
 
 ## License
 
