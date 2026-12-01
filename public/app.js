@@ -1090,7 +1090,7 @@ $("#search").addEventListener("submit", (e) => {
 q.addEventListener("input", () => {
   clearTimeout(sugTimer);
   const v = q.value.trim();
-  if (!v) { sug.hidden = true; return; }
+  if (!v) { sug.hidden = true; showRecent(); return; }
   sugTimer = setTimeout(async () => {
     const seq = ++sugSeq;
     const r = await api("suggest", { q: q.value }).catch(() => ({ things: [], words: [] }));
@@ -1127,6 +1127,17 @@ sug.addEventListener("pointerdown", (e) => {
   $("#search").requestSubmit();
 });
 q.addEventListener("blur", () => setTimeout(() => (sug.hidden = true), 150));
+// an empty box shows the recent searches, a tap searches again (the browser's own list is off: a tap there only
+// filled the box, index.html autocomplete="off")
+function showRecent() {
+  if (q.value.trim()) return;
+  const recent = store.get("searches", []).slice(0, 8);
+  if (!recent.length) return;
+  sugThings = [];
+  sug.innerHTML = recent.map((s) => `<li role="option" class="word recent">${icon("search")}<span>${esc(s)}</span></li>`).join("");
+  sug.hidden = false;
+}
+q.addEventListener("focus", showRecent);
 
 // ---------------------------------------------------------------- wiring
 $("#back").innerHTML = icon("back");
