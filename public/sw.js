@@ -6,6 +6,7 @@
 //    the service worker only steps in for downloaded ones, or for any song when offline.
 const SHELL = "hm-shell-v3";
 const SONGS = "hm-songs";
+const ART = "hm-art"; // the pictures of downloaded lists (Apple's and Google's servers), kept by app.js off.pictures
 const FILES = ["/", "/app.js", "/app.css", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/genres.js"];
 
 let songs = new Set(); // "/stream/<id>" downloaded; the page says "songs" when it changed
@@ -19,7 +20,7 @@ self.addEventListener("install", (e) => {
 });
 self.addEventListener("activate", (e) => {
   // old page caches go; the songs stay
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== SHELL && k !== SONGS).map((k) => caches.delete(k))))
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== SHELL && k !== SONGS && k !== ART).map((k) => caches.delete(k))))
     .then(loadSongs).then(() => self.clients.claim()));
 });
 self.addEventListener("message", (e) => {
@@ -28,7 +29,15 @@ self.addEventListener("message", (e) => {
 
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
-  if (e.request.method !== "GET" || u.origin !== location.origin || u.pathname.startsWith("/api/")) return;
+  if (e.request.method !== "GET") return;
+  if (u.origin !== location.origin) {
+    // a picture from elsewhere: the kept copy if a downloaded list has it, else as usual
+    if (e.request.destination === "image") {
+      e.respondWith(caches.open(ART).then((c) => c.match(e.request.url)).then((hit) => hit || fetch(e.request)));
+    }
+    return;
+  }
+  if (u.pathname.startsWith("/api/")) return;
   if (u.pathname.startsWith("/stream/")) {
     if (songs.has(u.pathname) || !navigator.onLine) e.respondWith(fromSongs(e.request, u.pathname));
     return;

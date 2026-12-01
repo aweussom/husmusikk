@@ -136,7 +136,7 @@ const slim = (s) => ({ id: s.id, title: s.title, artist: s.artist || "", artistI
 // album/playlist id, "liked", or "mine:<id>". One download runs at a time, a song at a time (the Pi fetches each
 // from YouTube once). A downloaded list follows its source when seen online (Apple's changes, new likes): new
 // songs fetched, songs no downloaded list has any more removed. Needs HTTPS (the Tailscale address).
-const SONGS = "hm-songs";
+const SONGS = "hm-songs", ART = "hm-art";
 let dlPaint = null; // the open page's download button, repainted on progress
 const off = {
   ok: "caches" in window && "serviceWorker" in navigator,
@@ -185,6 +185,7 @@ const off = {
     }
     delete off.progress[id];
     off.changed();
+    await off.pictures(e);
     if (failed) toast(`${failed} song${failed > 1 ? "s" : ""} not downloaded; tried again next time`);
   },
   async remove(id) {
@@ -199,6 +200,23 @@ const off = {
     const c = await caches.open(SONGS);
     for (const id of [...off.ids]) if (!keep.has(id)) { await c.delete(`/stream/${id}`); off.ids.delete(id); }
     off.tell();
+    const pics = new Set(Object.values(off.lists()).flatMap(off.picsOf));
+    const a = await caches.open(ART);
+    for (const r of await a.keys()) if (!pics.has(r.url)) await a.delete(r);
+  },
+  /** the pictures a downloaded list shows: its cover (or mosaic) and its songs' */
+  picsOf: (e) => [e.art, ...(e.arts || []), ...e.songs.map((s) => s.art)].filter((u) => /^https:\/\//.test(u || "")),
+  /** keep them in "hm-art" too (Apple's and Google's servers allow it; an opaque copy if one doesn't), for sw.js */
+  async pictures(e) {
+    if (!navigator.onLine) return;
+    const a = await caches.open(ART);
+    for (const u of new Set(off.picsOf(e))) {
+      if (await a.match(u)) continue;
+      try {
+        const r = await fetch(u, { mode: "cors", referrerPolicy: "no-referrer" }).catch(() => fetch(u, { mode: "no-cors", referrerPolicy: "no-referrer" }));
+        if (r.ok || r.type === "opaque") await a.put(u, r);
+      } catch { /* a picture less */ }
+    }
   },
   /** a downloaded list seen online with its songs now: follow it (new songs fetched, dropped ones removed) */
   async follow(id, songs, meta = {}) {
@@ -1163,6 +1181,7 @@ off.ready.then(() => {
   off.follow("liked", lib.likes());
   for (const p of lib.playlists()) off.follow(`mine:${p.id}`, p.songs, { title: p.name });
   for (const id of Object.keys(off.lists())) if (off.count(id) < off.get(id).songs.length) off.fill(id); // unfinished
+  for (const e of Object.values(off.lists())) off.queue = off.queue.then(() => off.pictures(e)).catch(() => {}); // lists from before pictures were kept
 });
 off.ready.then(() => off.changed()); // a page painted before the cache was read: its button and rows
 addEventListener("online", () => { for (const id of Object.keys(off.lists())) if (off.count(id) < off.get(id).songs.length) off.fill(id); });
