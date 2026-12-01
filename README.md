@@ -132,6 +132,9 @@ Times are Europe/Oslo, from the commits.
   at once, and a lock-screen recipe for iPhone (still to be confirmed on a real one).
 - **2026-12-01 13:25** — The first sign of a bot wall stops all background work for 24 hours (a daily cap on
   background searches is there too, off by default).
+- **2026-12-01 14:30** — Mail on a YouTube wall (Gmail over SMTP, or Brevo); the verified songs ship as a seed file.
+- **2026-12-01 16:15** — Confirmed on a real iPhone: plays with the screen off. The lock screen gets next/previous
+  track instead of ±10 s, and a station starts on the tap even when the Pi takes seconds to build it.
 
 ## License
 

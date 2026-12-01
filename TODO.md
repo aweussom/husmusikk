@@ -33,7 +33,14 @@
 - **Try it on the phones** (Android, and the iPhone from Safari → Add to Home Screen): a locked-screen session of an
   hour or more, track changes while locked, Bluetooth/headset buttons, the silent switch on the iPhone. The
   lock-screen recipe (plain `<audio>`, `navigator.audioSession.type = "playback"`, play on when the page comes back
-  if the system paused it) is TommyTube's and i-want-sangkor's, and neither has confirmed it on an iPhone either.
+  if the system paused it) is TommyTube's and i-want-sangkor's. **2026-12-01:** plays with the iPhone's screen off
+  (first real confirmation); the lock screen showed ±10 s instead of next track, fixed by dropping the
+  seekbackward/seekforward handlers. Still open: an hour locked, and the track change at a song's end while locked.
+- **Starting a station is slow when cold** (2026-12-01, iPhone: "tok laaaang tid"): ~3.4 s to build a cold artist
+  station, plus a 2.3 s search-index rebuild that blocked the Pi at the same moment. The page now says
+  "Starting radio…" and primes `<audio>` with silence on the tap (so iOS can't refuse the late play). The Web
+  Worker index (above) removes the block; warming the stations of liked artists in the background would remove
+  the cold build.
 - **Music videos on albums**: some album tracks are the music video's id (OMV, e.g. "Take on Me"
   `djV11Xbc914`), so they play the video's sound (intros, endings). YouTube Music swaps in the song's own
   recording (ATV); find where its `next` answer names the counterpart and use that.

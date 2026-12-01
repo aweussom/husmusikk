@@ -162,7 +162,28 @@ function playRadio(song, from) {
   extendWithRadio(song);
 }
 
+// iOS lets a page start sound only close to a tap. A station can take seconds to build (cold, or while the Pi
+// rebuilds its search index), so the tap first plays a moment of silence on the same <audio>: the element is then
+// allowed to play, and the station's first song starts whenever it arrives.
+const SILENCE = (() => {
+  const n = 800, b = new ArrayBuffer(44 + n), v = new DataView(b);
+  const s = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  s(0, "RIFF"); v.setUint32(4, 36 + n, true); s(8, "WAVE"); s(12, "fmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true);
+  v.setUint16(32, 1, true); v.setUint16(34, 8, true); s(36, "data"); v.setUint32(40, n, true);
+  new Uint8Array(b, 44).fill(128);
+  return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
+})();
+function prime() {
+  if (!audio.paused) return; // playing already: allowed
+  P.loaded = false; // the paused song is reloaded by play if the station doesn't come
+  audio.src = SILENCE;
+  audio.play().catch(() => {});
+}
+
 async function playStation(list, from) {
+  prime();
+  toast("Starting radio…");
   try {
     const songs = await api("radio", { list });
     if (!songs.length) return toast("Nothing to play");
@@ -172,6 +193,8 @@ async function playStation(list, from) {
 
 /** an artist's station (Apple's similar artists); YouTube's artist radio if Apple doesn't know them */
 async function playArtistRadio(name, ytRadio) {
+  prime();
+  toast(`Starting ${name} radio…`);
   try {
     const songs = (await api("radio", { artist: name })).filter((s) => !lib.disliked(s.id));
     if (songs.length) return playList(songs, 0, `${name} radio`);
@@ -266,7 +289,7 @@ audio.addEventListener("ended", () => {
   if (P.repeat === "one") { audio.currentTime = 0; audio.play().catch(() => {}); } else next(true);
 });
 audio.addEventListener("error", () => {
-  if (!audio.src || !cur()) return;
+  if (!audio.src || audio.src === SILENCE || !cur()) return;
   // a stream cut mid-song (the Pi restarted, the network blinked): pick the same song up where it stopped, once
   const s = cur(), at = audio.currentTime || 0;
   if (P.retried !== s.id) {
@@ -308,8 +331,8 @@ if (ms) {
   on("nexttrack", () => next());
   on("previoustrack", () => prev());
   on("seekto", (d) => { audio.currentTime = d.seekTime; position(); });
-  on("seekbackward", (d) => { audio.currentTime = Math.max(0, audio.currentTime - (d.seekOffset || 10)); position(); });
-  on("seekforward", (d) => { audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + (d.seekOffset || 10)); position(); });
+  // no seekbackward/seekforward: with them iOS shows ±10 s on the lock screen instead of previous/next track
+  // (measured on an iPhone 2026-12-01); the scrubber (seekto) still seeks.
 }
 
 // ---------------------------------------------------------------- painting the player
