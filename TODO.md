@@ -9,7 +9,7 @@
   as an Authorized JavaScript origin on the OAuth client, and the client id as a setting for others.
 - **Offline playlists: built 2026-12-01 (`off` in `app.js`, `sw.js`).** Confirmed on the iPhone the same day:
   a list downloaded and played in flight mode; per-song marks and the progress bar show; pictures were missing
-  and are now kept too (Chrome: confirmed offline; iPhone: to see). Still to check: a 100-song list, seeking on
+  and are now kept too (confirmed offline in Chrome and on the iPhone). Still to check: a 100-song list, seeking on
   the iPhone offline, surviving a few days unused, and a list Apple changed following. Still open: the Pi's disk cache (below).
   The plan as made (on a train where every song went through Tailscale's Helsinki relay):
   a "Download" button on a saved list and on Liked songs (never automatic from a like: hundreds of MB over mobile
