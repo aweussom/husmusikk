@@ -1,4 +1,4 @@
-// Husmusikk: a small YouTube Music proxy for one household, on Deno.
+// TommyTube: a small YouTube Music proxy for one household, on Deno.
 //   /api/*          JSON for the page (search, album, artist, radio, suggestions)
 //   /stream/<id>    a song's audio, byte ranges passed through to googlevideo
 //   everything else the page in public/
@@ -14,12 +14,12 @@ import { getConnInfo, serveStatic } from "hono/deno";
 import { GENRES } from "./public/genres.js";
 
 const env = (k, d) => Deno.env.get(k) ?? d;
-const PORT = Number(env("HM_PORT", "8796"));
-const HOST = env("HM_HOST", "127.0.0.1");
+const PORT = Number(env("TT_PORT", "8796"));
+const HOST = env("TT_HOST", "127.0.0.1");
 // Also plain HTTP on the home network, on this port of every LAN address (found at start: the address may come
 // from DHCP). The same number as tailscale serve's HTTPS port, which only holds the Tailscale address (the owner:
 // "both on the same port"). 0 = not on the LAN.
-const LAN_PORT = Number(env("HM_LAN_PORT", "0"));
+const LAN_PORT = Number(env("TT_LAN_PORT", "0"));
 function lanAddresses() {
   try {
     return Deno.networkInterfaces()
@@ -30,17 +30,17 @@ function lanAddresses() {
     return [];
   }
 }
-const STATE = env("HM_STATE", "./state");
+const STATE = env("TT_STATE", "./state");
 // which build this is: deploy.sh writes the commit (git describe --always --dirty, plus the time when dirty);
 // the page compares it with the one it started with and reloads itself when it changed (app.js, checkVersion)
 const VERSION = (await Deno.readTextFile(new URL("./version.txt", import.meta.url)).catch(() => "dev")).trim();
-yt.config.hl = env("HM_HL", "en");
-yt.config.gl = env("HM_GL", "NO");
+yt.config.hl = env("TT_HL", "en");
+yt.config.gl = env("TT_GL", "NO");
 await Deno.mkdir(STATE, { recursive: true });
 yt.config.stateFile = `${STATE}/visitor.json`;
 ex.setStateDir(STATE);
 await ex.loadSeed(); // songs verified elsewhere (seed/found.json.gz in the repo), so they aren't searched again
-ex.setBudget(Number(env("HM_CRAWL_PER_DAY", "0"))); // 0: no daily cap (the owner, 2026-12-01: deal with it if it becomes a problem)
+ex.setBudget(Number(env("TT_CRAWL_PER_DAY", "0"))); // 0: no daily cap (the owner, 2026-12-01: deal with it if it becomes a problem)
 // the first sign of a wall stops the background for a day, and is mailed to the owner (notify.js, Brevo)
 yt.config.onWall = (why) => {
   if (!ex.wall(why)) return;
@@ -50,7 +50,7 @@ yt.config.onWall = (why) => {
     "The background crawl and walk are paused for 24 hours; listening still works as long as YouTube lets it.",
     `Server health: ${JSON.stringify(ex.walkState())}`,
     "",
-    "If it keeps happening: lower HM_CRAWL_PER_DAY (e.g. 1000) in the service, or wait it out.",
+    "If it keeps happening: lower TT_CRAWL_PER_DAY (e.g. 1000) in the service, or wait it out.",
   ].join("\n"), yt.config.log);
 };
 const log = yt.config.log;
@@ -65,7 +65,7 @@ const inflight = new Map();
 // fresh answer is fetched behind it for the next time. Home and genres are also kept on disk across restarts.
 const AT_ONCE = /^(home|genre:|album:|artist:)/;
 const ON_DISK = /^(home|genre:)/;
-for (const [k, v] of db.all("pages")) cache.set(k, v); // kept in state/husmusikk.db (db.js)
+for (const [k, v] of db.all("pages")) cache.set(k, v); // kept in state/tommytube.db (db.js)
 const keepPage = (key) => db.put("pages", key, cache.get(key));
 // docker stop / systemctl stop: what's waiting goes to disk first (as PID 1 in a container, Deno would otherwise
 // ignore SIGTERM and be killed after 10 s)
@@ -342,16 +342,16 @@ function nightly() {
   setTimeout(() => crawl().finally(nightly), at.getTime() - Date.now());
 }
 
-// HM_CRAWL=off: no crawl of the genre pages (a second installation at the same home address, a test). What
+// TT_CRAWL=off: no crawl of the genre pages (a second installation at the same home address, a test). What
 // someone opens is still checked and walked.
-const CRAWL = env("HM_CRAWL", "on") !== "off";
+const CRAWL = env("TT_CRAWL", "on") !== "off";
 
 if (import.meta.main) {
   if (CRAWL) {
     setTimeout(() => crawl(), 2 * MIN);
     nightly();
-  } else log("crawl off (HM_CRAWL=off)");
-  Deno.serve({ port: PORT, hostname: HOST, onListen: ({ hostname, port }) => log(`husmusikk on http://${hostname}:${port} (gl=${yt.config.gl})`) }, app.fetch);
+  } else log("crawl off (TT_CRAWL=off)");
+  Deno.serve({ port: PORT, hostname: HOST, onListen: ({ hostname, port }) => log(`tommytube on http://${hostname}:${port} (gl=${yt.config.gl})`) }, app.fetch);
   if (LAN_PORT) {
     for (const a of lanAddresses()) {
       try { Deno.serve({ port: LAN_PORT, hostname: a, onListen: ({ hostname, port }) => log(`also on http://${hostname}:${port}`) }, app.fetch); }

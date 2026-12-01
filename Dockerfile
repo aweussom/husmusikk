@@ -1,4 +1,4 @@
-# Husmusikk in a container: Deno and the code. amd64 and arm64 (a Pi).
+# TommyTube in a container: Deno and the code. amd64 and arm64 (a Pi).
 #   docker compose up -d --build        (compose.yaml: this + Caddy + oauth2-proxy)
 FROM denoland/deno:2.9.8
 
@@ -14,8 +14,8 @@ ARG VERSION=dev
 RUN echo "$VERSION" > version.txt && mkdir -p state && chown -R deno:deno state
 
 USER deno
-ENV HM_HOST=0.0.0.0 HM_PORT=8796 HM_STATE=./state
+ENV TT_HOST=0.0.0.0 TT_PORT=8796 TT_STATE=./state
 EXPOSE 8796
-# the same permissions as the systemd unit (deploy/husmusikk.service); env is open because npm packages
+# the same permissions as the systemd unit (deploy/tommytube.service); env is open because npm packages
 # (nodemailer) read their own variables
 CMD ["run", "--frozen", "--allow-net", "--allow-env", "--allow-sys=networkInterfaces,hostname", "--allow-read=.", "--allow-write=./state", "main.js"]

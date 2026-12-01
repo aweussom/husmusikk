@@ -1,14 +1,14 @@
 [Unit]
-Description=Husmusikk: YouTube Music proxy (127.0.0.1:8796, HTTPS by tailscale serve)
+Description=TommyTube: YouTube Music proxy (127.0.0.1:8796, HTTPS by tailscale serve)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
 User=pi
-WorkingDirectory=/home/pi/husmusikk
-Environment=HM_PORT=8796 HM_HOST=127.0.0.1 HM_LAN_PORT=8444 HM_GL=NO HM_HL=en HM_STATE=./state DENO_NO_UPDATE_CHECK=1 NO_COLOR=1
-EnvironmentFile=-/etc/husmusikk.env
+WorkingDirectory=/home/pi/tommytube
+Environment=TT_PORT=8796 TT_HOST=127.0.0.1 TT_LAN_PORT=8444 TT_GL=NO TT_HL=en TT_STATE=./state DENO_NO_UPDATE_CHECK=1 NO_COLOR=1
+EnvironmentFile=-/etc/tommytube.env
 ExecStart=/home/pi/.deno/bin/deno run --allow-net --allow-env --allow-sys=networkInterfaces,hostname --allow-read=. --allow-write=./state main.js
 Restart=on-failure
 RestartSec=5

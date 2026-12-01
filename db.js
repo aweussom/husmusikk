@@ -1,4 +1,4 @@
-// Husmusikk's state: one SQLite file, state/husmusikk.db (node:sqlite, built into Deno; WAL).
+// TommyTube's state: one SQLite file, state/tommytube.db (node:sqlite, built into Deno; WAL).
 //
 // A key-value table per kind of thing:
 //   found    "artist|title|len"  -> { s: song | null, at }   song lookups (explore.js lookUp)
@@ -18,7 +18,12 @@ let db = null, queue = new Map(), timer = 0, log = console.log;
 
 export function open(dir, logger = console.log) {
   log = logger;
-  db = new DatabaseSync(`${dir}/husmusikk.db`);
+  // the project was called Husmusikk until 2026-12-01: its database file is taken over once
+  for (const x of ["", "-wal", "-shm"]) {
+    try { Deno.statSync(`${dir}/tommytube.db`); break; } catch { /* not yet */ }
+    try { Deno.renameSync(`${dir}/husmusikk.db${x}`, `${dir}/tommytube.db${x}`); } catch { /* none */ }
+  }
+  db = new DatabaseSync(`${dir}/tommytube.db`);
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA synchronous = NORMAL;

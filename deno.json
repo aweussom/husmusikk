@@ -2,7 +2,7 @@
   "tasks": {
     "start": "deno run --allow-net --allow-env --allow-sys=networkInterfaces,hostname --allow-read=. --allow-write=./state main.js",
     "alert-test": "deno run --allow-net --allow-env --allow-sys --allow-read notify.js",
-    "check": "deno run --allow-net --allow-env=HM_GL check.js",
+    "check": "deno run --allow-net --allow-env=TT_GL check.js",
     "test": "deno test --allow-read=. test/"
   },
   "fmt": {

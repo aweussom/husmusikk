@@ -113,11 +113,11 @@ export async function genre(id) {
 // ---------------------------------------------------------------- Apple songs, made playable
 // A lookup per song (~110 ms each, four at a time); what was found is remembered on disk, so a playlist seen
 // before, or one sharing songs with another, opens at once.
-// In memory as a Map; on disk in state/husmusikk.db (db.js), written in a transaction once a minute.
+// In memory as a Map; on disk in state/tommytube.db (db.js), written in a transaction once a minute.
 let found = null; // key -> { s: song | null, at }
 const FOUND_DAYS = 60, MISS_DAYS = 3;
 export let stateDir = "./state";
-/** where the state lives: opens state/husmusikk.db there (db.js), importing older JSON files once */
+/** where the state lives: opens state/tommytube.db there (db.js), importing older JSON files once */
 export function setStateDir(d) { stateDir = d; db.open(d, log); }
 
 function loadFound() {

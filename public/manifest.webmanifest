@@ -1,6 +1,6 @@
 {
-  "name": "Husmusikk",
-  "short_name": "Husmusikk",
+  "name": "TommyTube",
+  "short_name": "TommyTube",
   "description": "Music through the house's own Pi",
   "start_url": "/",
   "scope": "/",

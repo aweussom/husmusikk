@@ -1,4 +1,4 @@
-// Husmusikk's page: search, albums, artists, and a player that keeps going on a locked phone.
+// TommyTube's page: search, albums, artists, and a player that keeps going on a locked phone.
 // No framework; the server (main.js) answers /api/* and /stream/<id>.
 import { FAMILIES, GENRES } from "./genres.js";
 
@@ -11,8 +11,8 @@ const fmt = (n) => {
   return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 };
 const store = {
-  get(k, d) { try { return JSON.parse(localStorage.getItem("hm." + k)) ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem("hm." + k, JSON.stringify(v)); } catch { /* private mode, full */ } },
+  get(k, d) { try { return JSON.parse(localStorage.getItem("tt." + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("tt." + k, JSON.stringify(v)); } catch { /* private mode, full */ } },
 };
 async function api(what, params = {}) {
   const r = await fetch(`/api/${what}?${new URLSearchParams(params)}`);
@@ -132,13 +132,13 @@ function freeName(base) {
 const slim = (s) => ({ id: s.id, title: s.title, artist: s.artist || "", artistId: s.artistId || "", album: s.album || "", albumId: s.albumId || "", len: s.len || 0, art: s.art || "" });
 
 // ---------------------------------------------------------------- offline
-// A downloaded list: its songs' audio in Cache Storage ("hm-songs", one entry per song as /stream/<id>, in the
+// A downloaded list: its songs' audio in Cache Storage ("tt-songs", one entry per song as /stream/<id>, in the
 // format this device plays), its song list in localStorage ("offline": { listId: {kind, title, sub, art, arts,
 // songs} }). The service worker (sw.js) answers /stream/<id> from the cache, byte ranges included. List ids: an
 // album/playlist id, "liked", or "mine:<id>". One download runs at a time, a song at a time (the Pi fetches each
 // from YouTube once). A downloaded list follows its source when seen online (Apple's changes, new likes): new
 // songs fetched, songs no downloaded list has any more removed. Needs HTTPS (the Tailscale address).
-const SONGS = "hm-songs", ART = "hm-art";
+const SONGS = "tt-songs", ART = "tt-art";
 let dlPaint = null; // the open page's download button, repainted on progress
 const off = {
   ok: "caches" in window && "serviceWorker" in navigator,
@@ -208,7 +208,7 @@ const off = {
   },
   /** the pictures a downloaded list shows: its cover (or mosaic) and its songs' */
   picsOf: (e) => [e.art, ...(e.arts || []), ...e.songs.map((s) => s.art)].filter((u) => /^https:\/\//.test(u || "")),
-  /** keep them in "hm-art" too (Apple's and Google's servers allow it; an opaque copy if one doesn't), for sw.js */
+  /** keep them in "tt-art" too (Apple's and Google's servers allow it; an opaque copy if one doesn't), for sw.js */
   async pictures(e) {
     if (!navigator.onLine) return;
     const a = await caches.open(ART);
@@ -1018,7 +1018,7 @@ const pages = {
       ${!saved.length ? `<p class="note">Save a playlist or album with ⊕ and it stays here.</p>` : ""}
       ${places.length ? `<h2 class="sec">Artists you've visited</h2><div class="rows">${places.map(row).join("")}</div>` : ""}
       <p class="note" id="usage"></p>
-      <p class="note">Husmusikk is free software (AGPL-3.0): <a href="https://github.com/aweussom/husmusikk" target="_blank" rel="noopener">source code</a>.
+      <p class="note">TommyTube is free software (AGPL-3.0): <a href="https://github.com/aweussom/tommytube" target="_blank" rel="noopener">source code</a>.
       <span id="build">${myVersion ? `Build ${esc(myVersion)}.` : ""}</span></p>
       <p class="note" id="me"></p>`;
     api("me").then((m) => {

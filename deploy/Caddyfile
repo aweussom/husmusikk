@@ -1,10 +1,10 @@
-# HM_SITE is the address: a name (music.example.org) gets a Let's Encrypt certificate by itself (ports 80 and 443
+# TT_SITE is the address: a name (music.example.org) gets a Let's Encrypt certificate by itself (ports 80 and 443
 # must reach this machine); "http://localhost" serves plain HTTP for a test.
 #
 # Sign-in with Google is oauth2-proxy's (the usual Caddy recipe: forward_auth to /oauth2/auth). Signed out, the page
 # goes to Google's sign-in; /api and /stream answer 401 instead (the page then goes there itself, app.js api()).
 # The page's own files stay open: they are the public repo, and a Home Screen app installs and starts offline.
-{$HM_SITE} {
+{$TT_SITE} {
 	# only oauth2-proxy says who someone is
 	request_header -X-Auth-Request-Email
 
@@ -17,7 +17,7 @@
 
 	@open path /app.js /app.css /genres.js /sw.js /manifest.webmanifest /icon.svg /icon-192.png /icon-512.png /favicon.ico
 	handle @open {
-		reverse_proxy husmusikk:8796
+		reverse_proxy tommytube:8796
 	}
 
 	handle {
@@ -34,7 +34,7 @@
 				redir * /oauth2/sign_in?rd={uri}
 			}
 		}
-		reverse_proxy husmusikk:8796 {
+		reverse_proxy tommytube:8796 {
 			# audio streams: pass each piece on at once
 			flush_interval -1
 		}

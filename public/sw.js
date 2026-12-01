@@ -1,12 +1,12 @@
 // Two jobs:
 // 1. Keeps the page itself (not answers) for when the Pi is out of reach. Network first: a new deploy shows on the
 //    next open.
-// 2. Downloaded songs (app.js `off`): /stream/<id> answered from Cache Storage "hm-songs", byte ranges included
+// 2. Downloaded songs (app.js `off`): /stream/<id> answered from Cache Storage "tt-songs", byte ranges included
 //    (Safari asks for audio in ranges, and seeking needs them). A song not downloaded goes to the network as before;
 //    the service worker only steps in for downloaded ones, or for any song when offline.
-const SHELL = "hm-shell-v3";
-const SONGS = "hm-songs";
-const ART = "hm-art"; // the pictures of downloaded lists (Apple's and Google's servers), kept by app.js off.pictures
+const SHELL = "tt-shell-v1";
+const SONGS = "tt-songs";
+const ART = "tt-art"; // the pictures of downloaded lists (Apple's and Google's servers), kept by app.js off.pictures
 const FILES = ["/", "/app.js", "/app.css", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/genres.js"];
 
 let songs = new Set(); // "/stream/<id>" downloaded; the page says "songs" when it changed

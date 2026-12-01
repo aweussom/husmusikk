@@ -1,26 +1,26 @@
-# Husmusikk open to the internet, with a real certificate and sign-in with Google:
+# TommyTube open to the internet, with a real certificate and sign-in with Google:
 #   cp .env.example .env     (your address, Google client, cookie secret; see README "Run it in Docker")
 #   allowed-emails.txt       the Google accounts that may sign in, one per line (not in git)
-#   HM_VERSION=$(git describe --always --dirty) docker compose up -d --build
+#   TT_VERSION=$(git describe --always --dirty) docker compose up -d --build
 #
-#   caddy         ports 80 and 443; the Let's Encrypt certificate for HM_SITE; asks oauth2-proxy before passing on
+#   caddy         ports 80 and 443; the Let's Encrypt certificate for TT_SITE; asks oauth2-proxy before passing on
 #   oauth2-proxy  sign-in with Google, a cookie for a year
-#   husmusikk     the server; its state (husmusikk.db) in ./state
+#   tommytube     the server; its state (tommytube.db) in ./state
 services:
   caddy:
     image: caddy:2
     restart: unless-stopped
     ports:
-      - "${HM_HTTP_BIND:-80}:80"
-      - "${HM_HTTPS_BIND:-443}:443"
+      - "${TT_HTTP_BIND:-80}:80"
+      - "${TT_HTTPS_BIND:-443}:443"
     environment:
-      HM_SITE: ${HM_SITE:?set HM_SITE in .env}
+      TT_SITE: ${TT_SITE:?set TT_SITE in .env}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
-      - husmusikk
+      - tommytube
       - oauth2-proxy
 
   oauth2-proxy:
@@ -28,10 +28,10 @@ services:
     restart: unless-stopped
     environment:
       OAUTH2_PROXY_PROVIDER: google
-      OAUTH2_PROXY_CLIENT_ID: ${HM_GOOGLE_CLIENT_ID:?set HM_GOOGLE_CLIENT_ID in .env}
-      OAUTH2_PROXY_CLIENT_SECRET: ${HM_GOOGLE_CLIENT_SECRET:?set HM_GOOGLE_CLIENT_SECRET in .env}
-      OAUTH2_PROXY_COOKIE_SECRET: ${HM_COOKIE_SECRET:?set HM_COOKIE_SECRET in .env}
-      OAUTH2_PROXY_REDIRECT_URL: ${HM_PUBLIC_URL:?set HM_PUBLIC_URL in .env}/oauth2/callback
+      OAUTH2_PROXY_CLIENT_ID: ${TT_GOOGLE_CLIENT_ID:?set TT_GOOGLE_CLIENT_ID in .env}
+      OAUTH2_PROXY_CLIENT_SECRET: ${TT_GOOGLE_CLIENT_SECRET:?set TT_GOOGLE_CLIENT_SECRET in .env}
+      OAUTH2_PROXY_COOKIE_SECRET: ${TT_COOKIE_SECRET:?set TT_COOKIE_SECRET in .env}
+      OAUTH2_PROXY_REDIRECT_URL: ${TT_PUBLIC_URL:?set TT_PUBLIC_URL in .env}/oauth2/callback
       OAUTH2_PROXY_AUTHENTICATED_EMAILS_FILE: /etc/oauth2-proxy/allowed-emails.txt
       OAUTH2_PROXY_EMAIL_DOMAINS: ""
       OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
@@ -39,17 +39,17 @@ services:
       OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
       OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
       OAUTH2_PROXY_COOKIE_EXPIRE: 8760h
-      OAUTH2_PROXY_COOKIE_SECURE: ${HM_COOKIE_SECURE:-true}
+      OAUTH2_PROXY_COOKIE_SECURE: ${TT_COOKIE_SECURE:-true}
     volumes:
       - ./allowed-emails.txt:/etc/oauth2-proxy/allowed-emails.txt:ro
 
-  husmusikk:
+  tommytube:
     # as the host's user, so ./state (owned by it) is writable; 1000 is the first user on a Pi / most Linux
-    user: "${HM_UID:-1000}:${HM_GID:-1000}"
+    user: "${TT_UID:-1000}:${TT_GID:-1000}"
     build:
       context: .
       args:
-        VERSION: ${HM_VERSION:-dev}
+        VERSION: ${TT_VERSION:-dev}
     restart: unless-stopped
     env_file:
       - path: .env

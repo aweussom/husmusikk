@@ -1,4 +1,7 @@
-# Husmusikk: how to work on it
+# TommyTube: how to work on it
+
+(Called Husmusikk until 2026-12-01. The older TommyTube, the AI-music player in `i-want-nyhetene-pa-nordnorsk`,
+is to be renamed, probably "tubai"; until then, "TommyTube" in that repo means that one.)
 
 Read `TODONT.md` before proposing anything structural.
 
@@ -12,7 +15,7 @@ Read `TODONT.md` before proposing anything structural.
   Deno and Node against `test/fixtures/` (real answers, trimmed, saved 2026-12-01 from Norway).
 - `main.js`: **Hono** on `Deno.serve`. JSON API with a TTL cache (stale served if YouTube fails), `/stream/<id>` proxy,
   static `public/` (serveStatic + etag, no-cache). Dependencies: `deno.json` imports, pinned in `deno.lock`.
-- `db.js`: the state, **SQLite** (`node:sqlite`), `state/husmusikk.db`, a key-value table per kind (found, covers,
+- `db.js`: the state, **SQLite** (`node:sqlite`), `state/tommytube.db`, a key-value table per kind (found, covers,
   lists, pages, meta). Callers keep Maps; writes are queued and committed once a minute and on SIGTERM (SD card).
 - `public/`: the page. Vanilla JS, hash routes, no build step. Open pages reload themselves after a deploy:
   `deploy.sh` writes `version.txt` (`git describe --always --dirty`, plus a timestamp when dirty; gitignored),
@@ -30,8 +33,8 @@ Read `TODONT.md` before proposing anything structural.
   the database's `found`), shipped in the repo so a new installation doesn't search them again from its own address.
   Read at start (`explore.loadSeed`, never overrides the server's own lookups). **Refresh it now and then** (not every
   commit: it's ~2 MB at 14k songs, maybe ~14 MB at 100k, and each refresh stays in git history):
-  `deploy/deploy.sh`, then on the Pi `cd ~/husmusikk && ~/.deno/bin/deno run --allow-read=. --allow-write=./seed,./state seed.js`,
-  then `scp radio-ai-9:husmusikk/seed/found.json.gz seed/` and commit. Documented only here (the owner's wish).
+  `deploy/deploy.sh`, then on the Pi `cd ~/tommytube && ~/.deno/bin/deno run --allow-read=. --allow-write=./seed,./state seed.js`,
+  then `scp radio-ai-9:tommytube/seed/found.json.gz seed/` and commit. Documented only here (the owner's wish).
 - `notify.js`: mail to the owner by **nodemailer** over SMTP (Gmail by default; `deno task alert-test`); does nothing unless configured.
 - `check.js`: the live check. Run it on the Pi after any change to `yt.js` or `music.js`.
 
@@ -48,14 +51,14 @@ Read `TODONT.md` before proposing anything structural.
   2026); a row's kind comes from `pageType` / `musicVideoType` / the presence of a `videoId`, and credits
   from which runs link to `UC…` (artist) or `MPRE…` (album). Texts like "Song • …" are localized.
 - Songs come from the songs-filtered search (`params` in `main.js`): unfiltered rows often lack the artist.
-- The server binds `127.0.0.1:8796` for `tailscale serve` (HTTPS :8444 on the tailnet) and, with `HM_LAN_PORT=8444`,
+- The server binds `127.0.0.1:8796` for `tailscale serve` (HTTPS :8444 on the tailnet) and, with `TT_LAN_PORT=8444`,
   plain HTTP on the same port number on every LAN address (found at start; the owner wants one port to remember).
   There is no login: home network and tailnet only. Don't expose it with Funnel or a router port without adding one.
 - **The home address is shared with the household's own YouTube.** Background searches (walk, crawl) are paced to one a second,
-  optionally capped per day (`HM_CRAWL_PER_DAY`; off since the owner doesn't use YouTube himself, 2026-12-01); the first sign of a wall (429/503, `LOGIN_REQUIRED`) stops all
+  optionally capped per day (`TT_CRAWL_PER_DAY`; off since the owner doesn't use YouTube himself, 2026-12-01); the first sign of a wall (429/503, `LOGIN_REQUIRED`) stops all
   background work for 24 h (`yt.config.onWall` → `explore.wall`, kept in the database, meta `crawl`). Never retry past a wall
   or fetch new visitor identities for the background. `/api/health` shows today's count and any pause.
-  The first sign of a wall is also mailed (`notify.js`: SMTP, Gmail by default; secrets only in `/etc/husmusikk.env` on the Pi
+  The first sign of a wall is also mailed (`notify.js`: SMTP, Gmail by default; secrets only in `/etc/tommytube.env` on the Pi
   or `.env` in Docker, never in the repo).
 - **Format per player**: AAC (MP4) for iPhone/iPad/Safari, Opus (WebM) for the rest; `?f=aac|opus` on `/stream/<id>`
   decides for anything else (the kitchen radio). One player answer serves both (`yt.stream`).
@@ -63,7 +66,7 @@ Read `TODONT.md` before proposing anything structural.
 - **Apple first, YouTube Music fills gaps** (the owner: "YouTube is a mess"). The page never names a source.
 - **Nothing from Apple is shown unverified** (owner rule, see TODONT). Apple artwork is never shown (owner).
 - **Answer at once, refresh behind**: home/genre/album/artist answers and kept Apple lists are served even when old;
-  the fresh one is fetched in the background. State on disk: `state/husmusikk.db` (`db.js`).
+  the fresh one is fetched in the background. State on disk: `state/tommytube.db` (`db.js`).
 - **Open to the internet only behind oauth2-proxy** (Docker: `compose.yaml`, `deploy/Caddyfile`): Caddy's
   `forward_auth` asks oauth2-proxy first; `/api/*` and `/stream/*` are never served signed out, or the house
   becomes an open YouTube proxy. The page's own files stay open (public repo; a Home Screen app installs and its

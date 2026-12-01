@@ -3,7 +3,7 @@
 import * as yt from "./yt.js";
 import * as m from "./music.js";
 
-yt.config.gl = Deno.env.get("HM_GL") ?? "NO";
+yt.config.gl = Deno.env.get("TT_GL") ?? "NO";
 yt.config.log = () => {};
 let failed = 0;
 async function step(name, fn) {

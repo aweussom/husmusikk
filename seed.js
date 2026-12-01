@@ -4,7 +4,7 @@
 //
 //   seed/found.json.gz   { v: 1, at, songs: { key: [id, title, artist, artistId, album, albumId, len, art] } }
 //
-// Made on the server from its state/husmusikk.db (in Docker: docker compose exec husmusikk deno run ... the same):
+// Made on the server from its state/tommytube.db (in Docker: docker compose exec tommytube deno run ... the same):
 //   deno run --allow-read=. --allow-write=./seed,./state seed.js
 // read at start by explore.js loadSeed(). gzip is the platform's CompressionStream.
 
@@ -22,7 +22,7 @@ export async function read(url = SEED) {
 }
 
 if (import.meta.main) {
-  // the song lookups in state/husmusikk.db (db.js)
+  // the song lookups in state/tommytube.db (db.js)
   const db = await import("./db.js");
   db.open("./state");
   const found = Object.fromEntries(db.all("found"));

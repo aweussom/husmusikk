@@ -35,20 +35,20 @@
   YouTube, and pace the Pi's fetches. Same HTTPS + Home Screen ground as the Drive sync.
 - **Move to Docker on 9c98 (172.16.172.2), open to the internet** (decided 2026-12-01: through Tailscale a phone
   away from home went via the Helsinki relay, and a song could take longer to start than to play). Built and
-  tested on the workstation the same day: `Dockerfile`, `compose.yaml` (Caddy + Husmusikk), sign-in with Google
-  (`auth.js`), `HM_CRAWL=off` for a second install. Left: a Google OAuth client (Web application, redirect URIs
+  tested on the workstation the same day: `Dockerfile`, `compose.yaml` (Caddy + TommyTube), sign-in with Google
+  (`auth.js`), `TT_CRAWL=off` for a second install. Left: a Google OAuth client (Web application, redirect URIs
   `https://tommytube.duckdns.org/auth/callback` and `http://localhost:8080/auth/callback`); a fresh SD card in
   9c98 with Docker; the router (Ubiquiti) forwarding 80 and 443 to 9c98, and the name working at home too
   (`tommytube.duckdns.org` from inside answered with the router's own UI: needs hairpin NAT or a local DNS
   entry, or the kitchen radio and phones on Wi-Fi can't reach it); copy `state/` over from radio-ai-9 (found,
-  checked lists, covers) so the new one doesn't search everything again; then radio-ai-9's Husmusikk off. The
+  checked lists, covers) so the new one doesn't search everything again; then radio-ai-9's TommyTube off. The
   LAN listener isn't used in Docker (everything signs in, the kitchen radio too: the owner's choice).
   **Done 2026-12-01:** 9c98 = Pi 4, 8 GB, 128 GB card, Debian 13 trixie 64-bit, fresh; passwordless sudo; Docker
   29.10 (official script), `pi` in the docker group, `/etc/docker/daemon.json` log-driver journald (journald is
   volatile on Pi OS: no container logs on the card); swap zram only (`/etc/rpi/swap.conf.d/50-zram-only.conf`, as
-  on the radio Pis); `/` noatime and `/tmp` tmpfs were already there. Repo cloned to `~/husmusikk`, radio-ai-9's
+  on the radio Pis); `/` noatime and `/tmp` tmpfs were already there. Repo cloned to `~/tommytube`, radio-ai-9's
   `state/` copied as a checked snapshot (818 JSON files; a plain tar of the live dir tore found.json). Running as
-  a LAN-only test: `http://172.16.172.2:8080`, `HM_CRAWL=off`, sign-in off. Tailscale not installed yet (the owner
+  a LAN-only test: `http://172.16.172.2:8080`, `TT_CRAWL=off`, sign-in off. Tailscale not installed yet (the owner
   runs `tailscale up`).
 - **Search, next steps**: the Pi's own index (`search.js`, from tabtabtab) is live and merged with YouTube Music's.
   Suggestions while typing come from it too (`localSuggest`). Still open: artist pictures in the index,

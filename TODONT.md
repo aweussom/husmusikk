@@ -87,7 +87,7 @@ put the risk on them. The merge itself would be trivial (a union of lookups); th
 ## Unlimited background crawling at a polite pace
 
 **Tried:** one YouTube search a second, around the clock, until all 2,311 crawled playlists were verified (~38 h).
-**Verdict:** stopped for 24 h at the first sign of a wall; the daily cap exists (`HM_CRAWL_PER_DAY`) but is off.
+**Verdict:** stopped for 24 h at the first sign of a wall; the daily cap exists (`TT_CRAWL_PER_DAY`) but is off.
 **Update 2026-12-01 13:40:** the owner turned the cap off: nobody in the house uses YouTube directly, so the shared-
 address risk is theirs to take, and they'll deal with a wall if one comes. The circuit breaker stays.
 **Why not:** a review pointed out that sustained 24/7 volume from a residential address is the pattern bot checks

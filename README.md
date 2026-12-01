@@ -1,4 +1,6 @@
-# Husmusikk
+# TommyTube
+
+(Called Husmusikk until 2026-12-01.)
 
 Music for the house, from a small computer at home: a Deno server (plain JavaScript, ~2,500
 lines) and a web app for Android and iPhone, and for any browser at home (a kitchen radio that is a Pi with a
@@ -31,15 +33,15 @@ memory) and HTTPS in front of it, because an installable web app and its service
 keeps the server off the open internet. **There is no login**: don't expose it publicly.
 
 1. **Deno 2** on the server: `curl -fsSL https://deno.land/install.sh | sh` (installs to `~/.deno/bin`).
-2. **Copy the repo** to the server, e.g. `/home/pi/husmusikk`, and try it: `deno task start`, then
+2. **Copy the repo** to the server, e.g. `/home/pi/tommytube`, and try it: `deno task start`, then
    `curl http://127.0.0.1:8796/api/health`.
-3. **Set your country** if you're not in Norway: `HM_GL` is a two-letter country code. It decides what YouTube
+3. **Set your country** if you're not in Norway: `TT_GL` is a two-letter country code. It decides what YouTube
    Music answers for and which Apple Music storefront is read (charts, playlists).
-4. **Run it as a service**: `deploy/husmusikk.service` is a systemd unit (user `pi`, `/home/pi/husmusikk`; edit
+4. **Run it as a service**: `deploy/tommytube.service` is a systemd unit (user `pi`, `/home/pi/tommytube`; edit
    those to match). It runs at low priority with a 300 MB memory cap, so it doesn't disturb anything else.
 5. **HTTPS on your tailnet only**: `sudo tailscale serve --bg --https=8444 http://127.0.0.1:8796`.
    The address is then `https://<machine>.<tailnet>.ts.net:8444`.
-6. **On the home network** (optional): `HM_LAN_PORT=8444` also serves plain HTTP on the LAN, handy for players
+6. **On the home network** (optional): `TT_LAN_PORT=8444` also serves plain HTTP on the LAN, handy for players
    that only take a URL. An installable app, its service worker and lock-screen controls need HTTPS, so phones
    should use the Tailscale address.
 7. **On the phones**: the Tailscale app, signed in to the same tailnet, with **Use Tailscale DNS** on. Then:
@@ -55,21 +57,21 @@ keeps the server off the open internet. **There is no login**: don't expose it p
    longer to start.
 
 8. **Mail when YouTube walls** (optional): the first sign of a bot wall pauses the background for 24 h and mails
-   you. Put the settings in `/etc/husmusikk.env` (root-only, `chmod 600`; the unit reads it), restart, and test:
-   `sudo bash -c 'set -a; . /etc/husmusikk.env; cd /home/pi/husmusikk && /home/pi/.deno/bin/deno task alert-test'`
-   - **Gmail**: `HM_SMTP_USER=you@gmail.com` and `HM_SMTP_PASS=` an [app password](https://myaccount.google.com/apppasswords)
-     (needs 2-step verification). Any other SMTP server: also `HM_SMTP_HOST`, `HM_SMTP_PORT` (465 TLS, 587 STARTTLS).
-   - **Brevo** or another provider: its SMTP server in `HM_SMTP_HOST` (Brevo: `smtp-relay.brevo.com`, port 587).
-   - `HM_ALERT_TO`: where it goes (default: the SMTP account).
+   you. Put the settings in `/etc/tommytube.env` (root-only, `chmod 600`; the unit reads it), restart, and test:
+   `sudo bash -c 'set -a; . /etc/tommytube.env; cd /home/pi/tommytube && /home/pi/.deno/bin/deno task alert-test'`
+   - **Gmail**: `TT_SMTP_USER=you@gmail.com` and `TT_SMTP_PASS=` an [app password](https://myaccount.google.com/apppasswords)
+     (needs 2-step verification). Any other SMTP server: also `TT_SMTP_HOST`, `TT_SMTP_PORT` (465 TLS, 587 STARTTLS).
+   - **Brevo** or another provider: its SMTP server in `TT_SMTP_HOST` (Brevo: `smtp-relay.brevo.com`, port 587).
+   - `TT_ALERT_TO`: where it goes (default: the SMTP account).
 
 `deploy/deploy.sh` does 2, 4 and 5 over ssh from a development machine:
 
 ```sh
-HM_DEPLOY_HOST=my-pi deploy/deploy.sh --install   # first time: copy, systemd unit, tailscale serve
-HM_DEPLOY_HOST=my-pi deploy/deploy.sh             # later: copy and restart
+TT_DEPLOY_HOST=my-pi deploy/deploy.sh --install   # first time: copy, systemd unit, tailscale serve
+TT_DEPLOY_HOST=my-pi deploy/deploy.sh             # later: copy and restart
 ```
 
-On the server: `journalctl -u husmusikk -f`, `systemctl restart husmusikk`.
+On the server: `journalctl -u tommytube -f`, `systemctl restart tommytube`.
 
 ### Run it in Docker, open to the internet
 
@@ -81,7 +83,7 @@ Then it needs a real certificate and a lock. `compose.yaml` runs three container
 - **oauth2-proxy**: sign-in with Google for the accounts you list. A Home Screen app or a kiosk signs in once;
   the cookie lasts a year. The page's own files stay open (they're this repo), so the app installs and its
   offline copy starts without a network.
-- **Husmusikk**: its state in `state/husmusikk.db` (SQLite).
+- **TommyTube**: its state in `state/tommytube.db` (SQLite).
 
 1. **A name for your home address**: your own domain, or a free one at [DuckDNS](https://www.duckdns.org) kept up
    to date by your router or a small script.
@@ -92,15 +94,15 @@ Then it needs a real certificate and a lock. `compose.yaml` runs three container
    Platform. *Branding*: a name and your e-mail. *Audience*: External, Testing, and the accounts that may sign in
    as test users. *Clients* → Create client → Web application, Authorized redirect URI
    `https://<your name>/oauth2/callback`.
-4. **Settings**: `cp .env.example .env` and fill in `HM_SITE`, `HM_PUBLIC_URL`, the client id and secret, and
-   `HM_COOKIE_SECRET` (`openssl rand -base64 32 | tr -- '+/' '-_'`). The accounts that may sign in go in
+4. **Settings**: `cp .env.example .env` and fill in `TT_SITE`, `TT_PUBLIC_URL`, the client id and secret, and
+   `TT_COOKIE_SECRET` (`openssl rand -base64 32 | tr -- '+/' '-_'`). The accounts that may sign in go in
    `allowed-emails.txt`, one per line. Neither file goes into git.
-5. **Start**: `HM_VERSION=$(git describe --always --dirty) docker compose up -d --build`.
-   Logs: `docker compose logs -f husmusikk`. Update: `git pull`, then the same line again.
+5. **Start**: `TT_VERSION=$(git describe --always --dirty) docker compose up -d --build`.
+   Logs: `docker compose logs -f tommytube`. Update: `git pull`, then the same line again.
 
 To try it on your own machine first: the test lines in `.env.example` (plain HTTP on `http://localhost:8080`),
-with `http://localhost:8080/oauth2/callback` as a second redirect URI on the client, and `HM_CRAWL=off` if
-another Husmusikk already runs from the same home address.
+with `http://localhost:8080/oauth2/callback` as a second redirect URI on the client, and `TT_CRAWL=off` if
+another TommyTube already runs from the same home address.
 
 Moving from an older install: copy its `state/` over; JSON files from before SQLite are imported on the first
 start and kept in `state/json-before-sqlite/`.
@@ -109,15 +111,15 @@ start and kept in `state/json-before-sqlite/`.
 
 | | default | |
 |---|---|---|
-| `HM_GL` | `NO` | country (YouTube Music answers, Apple Music storefront) |
-| `HM_HL` | `en` | language of YouTube Music's answers |
-| `HM_PORT`, `HM_HOST` | `8796`, `127.0.0.1` | where it listens for the HTTPS proxy; keep it on localhost |
-| `HM_LAN_PORT` | `0` (off) | also plain HTTP on this port of every LAN address, e.g. `8444` to match the HTTPS port |
-| `HM_CRAWL_PER_DAY` | `0` (no cap) | a daily cap on background searches (the crawl and the walk), e.g. `1000` if your household uses YouTube from the same address; your own use isn't counted |
-| `HM_SMTP_USER`, `HM_SMTP_PASS` (`HM_SMTP_HOST`, `HM_SMTP_PORT`); `HM_ALERT_TO`, `HM_ALERT_FROM` | (none) | mail on a YouTube wall (step 8); keep them in `/etc/husmusikk.env`, not here |
-| `HM_GOOGLE_CLIENT_ID`, `HM_GOOGLE_CLIENT_SECRET`, `HM_COOKIE_SECRET`, `HM_PUBLIC_URL`, `HM_SITE` | (none) | Docker only: oauth2-proxy and Caddy (above) |
-| `HM_CRAWL` | `on` | `off`: no crawl of the genre pages (a second installation at the same home address) |
-| `HM_STATE` | `./state` | what it keeps: visitor identity, verified songs, checked playlists, covers, pages |
+| `TT_GL` | `NO` | country (YouTube Music answers, Apple Music storefront) |
+| `TT_HL` | `en` | language of YouTube Music's answers |
+| `TT_PORT`, `TT_HOST` | `8796`, `127.0.0.1` | where it listens for the HTTPS proxy; keep it on localhost |
+| `TT_LAN_PORT` | `0` (off) | also plain HTTP on this port of every LAN address, e.g. `8444` to match the HTTPS port |
+| `TT_CRAWL_PER_DAY` | `0` (no cap) | a daily cap on background searches (the crawl and the walk), e.g. `1000` if your household uses YouTube from the same address; your own use isn't counted |
+| `TT_SMTP_USER`, `TT_SMTP_PASS` (`TT_SMTP_HOST`, `TT_SMTP_PORT`); `TT_ALERT_TO`, `TT_ALERT_FROM` | (none) | mail on a YouTube wall (step 8); keep them in `/etc/tommytube.env`, not here |
+| `TT_GOOGLE_CLIENT_ID`, `TT_GOOGLE_CLIENT_SECRET`, `TT_COOKIE_SECRET`, `TT_PUBLIC_URL`, `TT_SITE` | (none) | Docker only: oauth2-proxy and Caddy (above) |
+| `TT_CRAWL` | `on` | `off`: no crawl of the genre pages (a second installation at the same home address) |
+| `TT_STATE` | `./state` | what it keeps: visitor identity, verified songs, checked playlists, covers, pages |
 
 ### Develop
 
@@ -197,6 +199,7 @@ Times are Europe/Oslo, from the commits.
   reach it straight from the internet instead of through Tailscale's relays. Tested on a workstation.
 - **2026-12-01 22:20** — The server built from standard parts: oauth2-proxy for sign-in, SQLite for its state,
   Hono, nodemailer and MiniSearch; kinder to the SD card. A daily check tells when TubeHaus' YouTube code moves.
+- **2026-12-01 22:30** — Renamed from Husmusikk to TommyTube, after its address (`tommytube.duckdns.org`).
 
 ## License
 
