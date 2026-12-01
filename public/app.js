@@ -229,6 +229,7 @@ const off = {
       [["trash", "Remove download", () => off.remove(id).then(() => toast("Download removed")), "bad"]]);
   },
 };
+off.ready = off.load(); // before any page paints: Library and the download buttons count from it
 
 // ---------------------------------------------------------------- the player
 const audio = new Audio();
@@ -387,7 +388,11 @@ let myVersion = "", newVersion = false;
 async function checkVersion() {
   try {
     const { version } = await api("version", { have: myVersion || "new" });
-    if (!myVersion) myVersion = version;
+    if (!myVersion) {
+      myVersion = version;
+      const b = $("#build");
+      if (b) b.textContent = `Build ${version}.`;
+    }
     else if (version && version !== myVersion) newVersion = true;
   } catch { /* the Pi is out of reach; try later */ }
   reloadIfIdle();
@@ -982,7 +987,7 @@ const pages = {
       <p class="note">Husmusikk is free software (AGPL-3.0): <a href="https://github.com/aweussom/husmusikk" target="_blank" rel="noopener">source code</a>.
       <span id="build">${myVersion ? `Build ${esc(myVersion)}.` : ""}</span></p>`;
     const n = Object.keys(off.lists()).length;
-    if (n && navigator.storage?.estimate) navigator.storage.estimate().then(({ usage, quota }) => {
+    if (n && navigator.storage?.estimate) off.ready.then(() => navigator.storage.estimate()).then(({ usage, quota }) => {
       const u = $("#usage");
       if (u) u.textContent = `Downloaded: ${n} list${n > 1 ? "s" : ""}, ${off.ids.size} songs, ${Math.round(usage / 1e6)} MB used of ${Math.round(quota / 1e9)} GB this app may use.`;
     }).catch(() => {});
@@ -1139,7 +1144,7 @@ if (cur()) paintNow();
 route();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 // downloads: what's in the cache, then the own lists (likes, own playlists) followed if they changed meanwhile
-off.load().then(() => {
+off.ready.then(() => {
   if (!navigator.onLine) return;
   off.follow("liked", lib.likes());
   for (const p of lib.playlists()) off.follow(`mine:${p.id}`, p.songs, { title: p.name });
