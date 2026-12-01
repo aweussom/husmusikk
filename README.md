@@ -59,7 +59,7 @@ keeps the server off the open internet. **There is no login**: don't expose it p
    `sudo bash -c 'set -a; . /etc/husmusikk.env; cd /home/pi/husmusikk && /home/pi/.deno/bin/deno task alert-test'`
    - **Gmail**: `HM_SMTP_USER=you@gmail.com` and `HM_SMTP_PASS=` an [app password](https://myaccount.google.com/apppasswords)
      (needs 2-step verification). Any other SMTP server: also `HM_SMTP_HOST`, `HM_SMTP_PORT` (465 TLS, 587 STARTTLS).
-   - **Brevo**'s API instead: `HM_BREVO_KEY` (an *enabled* API key, `xkeysib-…`) and `HM_ALERT_FROM` (a verified sender).
+   - **Brevo** or another provider: its SMTP server in `HM_SMTP_HOST` (Brevo: `smtp-relay.brevo.com`, port 587).
    - `HM_ALERT_TO`: where it goes (default: the SMTP account).
 
 `deploy/deploy.sh` does 2, 4 and 5 over ssh from a development machine:
@@ -75,29 +75,35 @@ On the server: `journalctl -u husmusikk -f`, `systemctl restart husmusikk`.
 
 Behind Tailscale (above) a phone away from home may only reach the Pi through one of Tailscale's relays, and a
 song can take longer to start than to play. Open to the internet instead, the phone talks to your house directly.
-Then it needs a real certificate and a lock: `compose.yaml` runs **Caddy** (gets and renews a Let's Encrypt
-certificate) in front of Husmusikk, and everything but the page's own files asks for **sign-in with Google**, for
-the accounts you list.
+Then it needs a real certificate and a lock. `compose.yaml` runs three containers:
+
+- **Caddy**: gets and renews a Let's Encrypt certificate, and asks oauth2-proxy before passing anything on.
+- **oauth2-proxy**: sign-in with Google for the accounts you list. A Home Screen app or a kiosk signs in once;
+  the cookie lasts a year. The page's own files stay open (they're this repo), so the app installs and its
+  offline copy starts without a network.
+- **Husmusikk**: its state in `state/husmusikk.db` (SQLite).
 
 1. **A name for your home address**: your own domain, or a free one at [DuckDNS](https://www.duckdns.org) kept up
    to date by your router or a small script.
-2. **Your router**: forward ports 80 and 443 to the machine. Phones at home use the same name: the router has to
-   send it back inside (hairpin NAT / NAT loopback), or a local DNS entry points the name at the machine. Without
-   either, at home the name reaches the router's own page.
-3. **A Google sign-in client**: [console.cloud.google.com](https://console.cloud.google.com) → APIs & Services →
-   Credentials → Create credentials → OAuth client ID → *Web application*. Authorized redirect URI:
-   `https://<your name>/auth/callback`.
-4. **Settings**: `cp .env.example .env`, then fill in `HM_SITE`, `HM_PUBLIC_URL`, the client id and secret, and
-   `HM_ALLOW` (the Google accounts that may sign in). `.env` stays out of git.
+2. **Your router**: forward ports 80 and 443 to the machine, only once sign-in is configured. Phones at home use
+   the same name: the router has to send it back inside (hairpin NAT / NAT loopback), or a local DNS entry points
+   the name at the machine. Without either, at home the name reaches the router's own page.
+3. **A Google sign-in client**: [console.cloud.google.com](https://console.cloud.google.com) → Google Auth
+   Platform. *Branding*: a name and your e-mail. *Audience*: External, Testing, and the accounts that may sign in
+   as test users. *Clients* → Create client → Web application, Authorized redirect URI
+   `https://<your name>/oauth2/callback`.
+4. **Settings**: `cp .env.example .env` and fill in `HM_SITE`, `HM_PUBLIC_URL`, the client id and secret, and
+   `HM_COOKIE_SECRET` (`openssl rand -base64 32 | tr -- '+/' '-_'`). The accounts that may sign in go in
+   `allowed-emails.txt`, one per line. Neither file goes into git.
 5. **Start**: `HM_VERSION=$(git describe --always --dirty) docker compose up -d --build`.
    Logs: `docker compose logs -f husmusikk`. Update: `git pull`, then the same line again.
 
 To try it on your own machine first: the test lines in `.env.example` (plain HTTP on `http://localhost:8080`),
-with `http://localhost:8080/auth/callback` as a second redirect URI on the client, and `HM_CRAWL=off` if another
-Husmusikk already runs from the same home address.
+with `http://localhost:8080/oauth2/callback` as a second redirect URI on the client, and `HM_CRAWL=off` if
+another Husmusikk already runs from the same home address.
 
-A Home Screen app or a kiosk signs in once; the session lasts a year (`state/sessions.json`; taking an account off
-`HM_ALLOW` shuts it out at once). Offline downloads keep playing signed out.
+Moving from an older install: copy its `state/` over; JSON files from before SQLite are imported on the first
+start and kept in `state/json-before-sqlite/`.
 
 ### Settings (environment)
 
@@ -108,8 +114,8 @@ A Home Screen app or a kiosk signs in once; the session lasts a year (`state/ses
 | `HM_PORT`, `HM_HOST` | `8796`, `127.0.0.1` | where it listens for the HTTPS proxy; keep it on localhost |
 | `HM_LAN_PORT` | `0` (off) | also plain HTTP on this port of every LAN address, e.g. `8444` to match the HTTPS port |
 | `HM_CRAWL_PER_DAY` | `0` (no cap) | a daily cap on background searches (the crawl and the walk), e.g. `1000` if your household uses YouTube from the same address; your own use isn't counted |
-| `HM_SMTP_USER`, `HM_SMTP_PASS` (`HM_SMTP_HOST`, `HM_SMTP_PORT`), or `HM_BREVO_KEY`; `HM_ALERT_TO`, `HM_ALERT_FROM` | (none) | mail on a YouTube wall (step 8); keep them in `/etc/husmusikk.env`, not here |
-| `HM_GOOGLE_CLIENT_ID`, `HM_GOOGLE_CLIENT_SECRET`, `HM_PUBLIC_URL`, `HM_ALLOW` | (none: sign-in off) | sign-in with Google, for an installation open to the internet (Docker, above) |
+| `HM_SMTP_USER`, `HM_SMTP_PASS` (`HM_SMTP_HOST`, `HM_SMTP_PORT`); `HM_ALERT_TO`, `HM_ALERT_FROM` | (none) | mail on a YouTube wall (step 8); keep them in `/etc/husmusikk.env`, not here |
+| `HM_GOOGLE_CLIENT_ID`, `HM_GOOGLE_CLIENT_SECRET`, `HM_COOKIE_SECRET`, `HM_PUBLIC_URL`, `HM_SITE` | (none) | Docker only: oauth2-proxy and Caddy (above) |
 | `HM_CRAWL` | `on` | `off`: no crawl of the genre pages (a second installation at the same home address) |
 | `HM_STATE` | `./state` | what it keeps: visitor identity, verified songs, checked playlists, covers, pages |
 
@@ -189,6 +195,8 @@ Times are Europe/Oslo, from the commits.
   Disliked songs list, and 👎 can be taken back.
 - **2026-12-01 21:50** — Runs in Docker with Caddy (a real certificate) and sign-in with Google, so phones can
   reach it straight from the internet instead of through Tailscale's relays. Tested on a workstation.
+- **2026-12-01 22:20** — The server built from standard parts: oauth2-proxy for sign-in, SQLite for its state,
+  Hono, nodemailer and MiniSearch; kinder to the SD card. A daily check tells when TubeHaus' YouTube code moves.
 
 ## License
 

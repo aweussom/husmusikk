@@ -125,3 +125,12 @@ Revisit if search or filtering ever needs real queries.
 standard way, not dependency-free (CLAUDE.md Conventions). SQLite *on disk* (WAL) is the standard answer for this
 kind of state, and `found.log` is a home-made write-ahead log. Planned: TODO.md "Standard parts", item 2. Still
 not "SQLite in RAM": the RAM part was never the problem.
+
+## youtubei.js instead of yt.js
+
+**Verdict: no (2026-12-01).** Proposed under "standard parts": youtubei.js (LuanRT) is the library most JS projects
+use for YouTube's InnerTube. But playback here depends on a tuned chain of side-door player clients (VISIONOS →
+IOS_PRODUCER → ANDROID_VR, plain URLs, no PO token) that TubeHaus worked out and keeps working; a general library's
+defaults may need PO tokens or other clients, and swapping it in would mean chasing YouTube's changes on a second
+front. The owner: borrow from TubeHaus as far as possible instead. `yt.js` stays a port of TubeHaus' engine, and
+`.github/workflows/tubehaus-watch.yml` opens an issue when TubeHaus changes it.
