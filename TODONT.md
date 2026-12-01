@@ -89,5 +89,8 @@ put the risk on them. The merge itself would be trivial (a union of lookups); th
 **Tried:** one YouTube search a second, around the clock, until all 2,311 crawled playlists were verified (~38 h).
 **Verdict:** capped at 1,000 searches a day, and stopped for 24 h at the first sign of a wall.
 **Why not:** a review pointed out that sustained 24/7 volume from a residential address is the pattern bot checks
-look for, and the address is the household's [INFERRED: not measured; no wall seen in the first day's logs]. The
-full crawl now takes weeks instead of a day and a half. Nothing the listener does is capped.
+look for, and the address is the household's [INFERRED: not measured; no wall seen in the first day's logs]. Nothing
+the listener does is capped; playlists on pages the listener opens go to the front of the queue.
+**Measured 2026-12-01 13:35** (228 lists checked): each new list still needs ~57 new lookups (58.0 for the first half,
+59.5 for the second, 56.2 for the last quarter; 73% of track slots are unique). ~2,080 lists left ≈ 115,000 lookups,
+so the full crawl takes **3–4 months** at 1,000 a day (instead of ~38 h uncapped).
