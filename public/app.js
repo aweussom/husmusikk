@@ -152,7 +152,10 @@ const off = {
     try { off.ids = new Set((await (await caches.open(SONGS)).keys()).map((r) => new URL(r.url).pathname.slice(8))); } catch { /* no storage */ }
   },
   tell: () => navigator.serviceWorker?.controller?.postMessage("songs"),
-  changed: () => dlPaint?.(),
+  changed() {
+    dlPaint?.();
+    document.querySelectorAll(".song[data-id]").forEach((e) => e.classList.toggle("got", off.ids.has(e.dataset.id)));
+  },
   save(id, meta, songs) {
     const all = off.lists();
     all[id] = { ...meta, songs: songs.map(slim), at: Date.now() };
@@ -214,6 +217,13 @@ const off = {
     if (!b) return;
     const p = off.progress[id], has = off.has(id);
     b.classList.toggle("on", has);
+    // a bar under the buttons while it downloads
+    if (!$("#dl-bar")) b.closest(".acts")?.insertAdjacentHTML("afterend", `<div id="dl-bar" class="progress" hidden><div></div></div>`);
+    const bar = $("#dl-bar");
+    if (bar) {
+      bar.hidden = !p;
+      if (p) bar.firstElementChild.style.width = `${Math.round((p.done / Math.max(1, p.total)) * 100)}%`;
+    }
     st.textContent = p ? `${p.done} of ${p.total}` : has ? `Downloaded${off.count(id) < off.get(id).songs.length ? ` ${off.count(id)} of ${off.get(id).songs.length}` : ""}` : "";
   },
   tap(id, meta, songs) {
@@ -660,7 +670,8 @@ function songRow(s, { l = -1, i = 0, num = 0, q = -1, noArt = false } = {}) {
   const sub = [s.artist, s.album].filter(Boolean).join(" • ");
   const now = cur()?.id === s.id ? " now" : "";
   const bad = lib.disliked(s.id) ? " disliked" : "";
-  return `<li class="song${now}${bad}" data-id="${esc(s.id)}" data-l="${l}" data-i="${i}" data-q="${q}">
+  const got = off.ids.has(s.id) ? " got" : ""; // downloaded to this device
+  return `<li class="song${now}${bad}${got}" data-id="${esc(s.id)}" data-l="${l}" data-i="${i}" data-q="${q}">
     <button class="tap">${num ? `<span class="num">${num}</span>` : noArt ? "" : img(s.art)}
       <span class="meta"><b>${esc(s.title)}</b><small>${esc(sub)}</small></span></button>
     <button class="icon-btn more" aria-label="More">${icon("more")}</button></li>`;
