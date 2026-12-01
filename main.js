@@ -68,15 +68,31 @@ const PAGES = `${STATE}/pages.json`;
 try {
   for (const [k, v] of Object.entries(JSON.parse(await Deno.readTextFile(PAGES)))) cache.set(k, v);
 } catch { /* first run */ }
-let pagesDirty = false;
+// at most once a minute, and on shutdown (the SD card: see explore.js found.log); beside, then renamed
+let pagesTimer = 0;
 function keepPages() {
-  if (pagesDirty) return;
-  pagesDirty = true;
-  setTimeout(() => {
-    pagesDirty = false;
-    const keep = Object.fromEntries([...cache].filter(([k]) => ON_DISK.test(k)));
-    Deno.writeTextFile(PAGES, JSON.stringify(keep)).catch((e) => log(`pages.json: ${e.message}`));
-  }, 5000);
+  if (!pagesTimer) pagesTimer = setTimeout(writePages, 60e3);
+}
+function writePages() {
+  if (!pagesTimer) return;
+  clearTimeout(pagesTimer);
+  pagesTimer = 0;
+  try {
+    Deno.writeTextFileSync(`${PAGES}.new`, JSON.stringify(Object.fromEntries([...cache].filter(([k]) => ON_DISK.test(k)))));
+    Deno.renameSync(`${PAGES}.new`, PAGES);
+  } catch (e) { log(`pages.json: ${e.message}`); }
+}
+// docker stop / systemctl stop: what's waiting goes to disk first (as PID 1 in a container, Deno would otherwise
+// ignore SIGTERM and be killed after 10 s)
+for (const sig of ["SIGTERM", "SIGINT"]) {
+  try {
+    Deno.addSignalListener(sig, () => {
+      ex.flush();
+      writePages();
+      log(`${sig}: saved, stopping`);
+      Deno.exit(0);
+    });
+  } catch { /* Windows: no SIGTERM */ }
 }
 
 /** fn's answer, cached ttl ms; when YouTube fails, the last answer is served however old */

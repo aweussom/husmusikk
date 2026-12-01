@@ -104,3 +104,20 @@ so the full crawl takes **3–4 months** at 1,000 a day (instead of ~38 h uncapp
 **Why not:** Brevo answered "API Key is not enabled" (the key is switched off in the account, likely why Brevo
 "stopped working" earlier). The owner: "my gmail works fine". `notify.js` speaks SMTP itself (Gmail with an app
 password, tested to AUTH on 465 and 587), and keeps the Brevo path for when a key is enabled.
+
+## Rewriting state/found.json every 5 seconds
+
+**Verdict: replaced (2026-12-01).** The whole map of song lookups (14 MB after a day's walk) was written again 5 s
+after every new lookup, so while the background walk ran (one search a second) that was up to ~170 MB a minute to
+the SD card; radio-ai-9's card had taken 54 GB in 15 days, most of it that. Now new lookups are appended to
+`found.log` once a minute (183 lookups = 73 kB), compacted into `found.json` at start and past 4 MB, flushed on
+SIGTERM. `covers.json` and `pages.json` also at most once a minute, written beside and renamed.
+
+## SQLite in RAM (or on disk) for the crawl data
+
+**Verdict: not now (2026-12-01).** Proposed when found.json's writes came up. The data is already in RAM (a `Map`,
+and the search index built at start); nothing is read from disk while answering. A database in RAM still has to
+be saved somewhere to survive a restart, which was the actual problem, and the append-only `found.log` (above)
+fixed that. An SQLite *file* with WAL would write only changed pages too, but every access is by key, which a
+`Map` does, and it would be the first dependency (`node:sqlite`/jsr) in a deliberately dependency-free server.
+Revisit if search or filtering ever needs real queries.

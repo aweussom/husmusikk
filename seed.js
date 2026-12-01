@@ -23,6 +23,9 @@ export async function read(url = SEED) {
 
 if (import.meta.main) {
   const found = JSON.parse(await Deno.readTextFile("./state/found.json"));
+  // and the lookups not compacted into it yet (explore.js: found.log, one [key, value] per line)
+  const log = await Deno.readTextFile("./state/found.log").catch(() => "");
+  for (const line of log.split("\n")) { try { const [k, v] = JSON.parse(line); found[k] = v; } catch { /* blank or torn */ } }
   const songs = Object.fromEntries(Object.entries(found).filter(([, v]) => v.s && !v.s.video).map(([k, v]) => [k, pack(v.s)]));
   const json = JSON.stringify({ v: 1, at: Date.now(), songs });
   await Deno.mkdir("./seed", { recursive: true });
