@@ -1,4 +1,4 @@
-# Husmusikk in a container: Deno and the code, nothing else (no dependencies). amd64 and arm64 (a Pi).
+# Husmusikk in a container: Deno and the code. amd64 and arm64 (a Pi).
 #   docker compose up -d --build        (compose.yaml: this + Caddy for the certificate)
 FROM denoland/deno:2.9.8
 

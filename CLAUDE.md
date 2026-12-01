@@ -73,6 +73,12 @@ Read `TODONT.md` before proposing anything structural.
 
 ## Conventions
 
-- Plain JS modules, no npm/JSR dependencies.
+- **Server: the standard way, not home-made** (the owner, 2026-12-01). Where a problem has a solution everyone uses
+  (SQLite for state, an OIDC proxy or library for sign-in, nodemailer for mail, a common router), use that, so the
+  next reader recognises it instead of having to understand it. Small, well-known dependencies (npm:/jsr:) are
+  fine; inventing our own version is not. The earlier "no dependencies" rule is gone; code written under it is
+  being replaced (TODO.md "Standard parts").
+- **Page: no framework, no build step.** Plain JS modules in `public/`; avoiding a heavy JavaScript stack in the
+  browser was the point, and still is.
 - Deno permissions stay narrow (`deno.json` tasks and the systemd unit list them).
 - The radio station on the same Pi comes first: the unit runs at `Nice=5` with `MemoryMax=300M`.

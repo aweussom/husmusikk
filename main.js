@@ -1,4 +1,4 @@
-// Husmusikk: a small YouTube Music proxy for one household, on Deno, no dependencies.
+// Husmusikk: a small YouTube Music proxy for one household, on Deno.
 //   /api/*          JSON for the page (search, album, artist, radio, suggestions)
 //   /stream/<id>    a song's audio, byte ranges passed through to googlevideo
 //   everything else the page in public/

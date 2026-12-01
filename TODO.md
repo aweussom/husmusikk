@@ -1,5 +1,20 @@
 # TODO
 
+- **Standard parts instead of home-made ones** (the owner, 2026-12-01: "best practices"; CLAUDE.md Conventions).
+  In order:
+  1. Sign-in: `auth.js` (own OAuth code flow) → **oauth2-proxy** beside Caddy (`forward_auth`), the usual way to
+     put Google sign-in in front of a self-hosted app; the app reads the `X-Forwarded-Email` header. Before the
+     house is opened to the internet.
+  2. State: `found.json`/`found.log`, `covers.json`, `pages.json`, `lists/*.json`, `crawl.json`, `visitor.json` →
+     **SQLite** (`node:sqlite`, built into Deno; WAL), one file `state/husmusikk.db`. Writes only what changed.
+  3. Mail: the hand-written SMTP client in `notify.js` → **nodemailer** (`npm:nodemailer`).
+  4. Routing: `Deno.serve` + regexes in `main.js` → **Hono**, the common router on Deno.
+  5. YouTube: `yt.js`' own InnerTube calls → look at **youtubei.js** (LuanRT), the library most JS projects use
+     for InnerTube, maintained when YouTube changes; keep the side-door player chain if it can't do that.
+  6. Search: `search.js` (from tabtabtab) → **SQLite FTS5**, once state is in SQLite; Norwegian folding and the
+     aliases have to survive (test/search_test.js).
+  The page stays as it is: plain JS, no framework, no build step.
+
 - **Build the search index in a Web Worker**: a rebuild runs on the main thread and blocks everything, streams
   included (1.9 s at 21,766 entries on the Pi, 2026-12-01; the full crawl will make it 10 s or more). Keep answering
   from the old index while the new one is built, then swap.

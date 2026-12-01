@@ -1,6 +1,6 @@
 # Husmusikk
 
-Music for the house, from a small computer at home: a Deno server (plain JavaScript, no dependencies, ~2,500
+Music for the house, from a small computer at home: a Deno server (plain JavaScript, ~2,500
 lines) and a web app for Android and iPhone, and for any browser at home (a kitchen radio that is a Pi with a
 touch screen, a laptop).
 
