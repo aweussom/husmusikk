@@ -27,11 +27,11 @@
 			copy_headers X-Auth-Request-Email
 			@signedOut status 401
 			handle_response @signedOut {
+				# (redir runs before handle in Caddy's order, so two matchers that exclude each other)
 				@data path /api/* /stream/*
-				handle @data {
-					respond 401
-				}
-				redir * /oauth2/sign_in?rd={uri}
+				@page not path /api/* /stream/*
+				respond @data 401
+				redir @page /oauth2/sign_in?rd={uri}
 			}
 		}
 		reverse_proxy tommytube:8796 {
