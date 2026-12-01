@@ -44,8 +44,9 @@
   hour or more, track changes while locked, Bluetooth/headset buttons, the silent switch on the iPhone. The
   lock-screen recipe (plain `<audio>`, `navigator.audioSession.type = "playback"`, play on when the page comes back
   if the system paused it) is TommyTube's and i-want-sangkor's. **2026-12-01:** plays with the iPhone's screen off
-  (first real confirmation); the lock screen showed ±10 s instead of next track, fixed by dropping the
-  seekbackward/seekforward handlers. Still open: an hour locked, and the track change at a song's end while locked.
+  (first real confirmation); the lock screen showed ±10 s instead of next track. Leaving the
+  seekbackward/seekforward handlers unset was not enough; setting them to `null` explicitly (and the buttons again
+  on every `playing`) gave previous/next track, confirmed on the iPhone. Still open: an hour locked, and the track change at a song's end while locked.
 - **Starting a station is slow when cold** (2026-12-01, iPhone: "tok laaaang tid"): ~3.4 s to build a cold artist
   station, plus a 2.3 s search-index rebuild that blocked the Pi at the same moment. The page now says
   "Starting radio…" and primes `<audio>` with silence on the tap (so iOS can't refuse the late play). The Web
