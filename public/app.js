@@ -1163,6 +1163,6 @@ off.ready.then(() => {
   off.follow("liked", lib.likes());
   for (const p of lib.playlists()) off.follow(`mine:${p.id}`, p.songs, { title: p.name });
   for (const id of Object.keys(off.lists())) if (off.count(id) < off.get(id).songs.length) off.fill(id); // unfinished
-  dlPaint?.();
 });
+off.ready.then(() => off.changed()); // a page painted before the cache was read: its button and rows
 addEventListener("online", () => { for (const id of Object.keys(off.lists())) if (off.count(id) < off.get(id).songs.length) off.fill(id); });
