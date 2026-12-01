@@ -1,9 +1,10 @@
 // The Pi's own search over what it has seen: verified songs, checked playlists, cards on the pages, genres.
-// Lifted from tabtabtab's search.js (same author): Norwegian folding, token aliases, an inverted index with IDF
-// (rare words weigh more), prefix matches for short queries, and Damerau-Levenshtein for a misspelt word.
-// Pure: build(docs) → index, find(index, query) → ranked docs. No network, no Deno; tested.
+// MiniSearch does the indexing and ranking (BM25, prefix and fuzzy matching); this file adds what MiniSearch can't
+// know: Norwegian folding (fold), the word aliases (jul = christmas), and the rules of when a word is matched exactly,
+// as a prefix, or corrected (find). Runs under Deno and Node; tested (test/search_test.js).
 //
 // A doc: { key, kind, item, fields: [[text, weight], …] }. `item` is what the page gets back.
+import MiniSearch from "minisearch";
 
 /** lowercase, Norwegian letters folded (ø/oe→o, æ/ae→a, å/aa→a), accents gone, only letters, digits, spaces */
 export function fold(s) {
@@ -35,108 +36,93 @@ const ALIASES = [
 const aliasOf = new Map();
 for (const g of ALIASES) for (const t of g) aliasOf.set(t, [...new Set([...(aliasOf.get(t) || []), ...g.filter((x) => x !== t)])]);
 
-/** the index: token -> Map(doc -> best field weight), sorted tokens for prefix scans, idf per token */
+/**
+ * The index. Each distinct field weight is a MiniSearch field boosted by that weight (a title at 3, an artist at 2,
+ * the lists a song is on at 0.4); `terms` is every indexed word, for the exact/prefix/correct decision in find().
+ */
 export function build(docs) {
-  const post = new Map();
-  for (let d = 0; d < docs.length; d++) {
-    for (const [text, w] of docs[d].fields) {
-      for (const t of tokens(text)) {
-        for (const tt of [t, ...(aliasOf.get(t) || [])]) {
-          let m = post.get(tt);
-          if (!m) post.set(tt, (m = new Map()));
-          if ((m.get(d) || 0) < w) m.set(d, w);
-        }
-      }
+  const fieldOf = (w) => `w${String(w).replace(".", "_")}`;
+  const weights = [...new Set(docs.flatMap((d) => d.fields.map((f) => f[1])))];
+  const ms = new MiniSearch({
+    fields: weights.map(fieldOf),
+    tokenize: (s) => s.split(" ").filter(Boolean), // given text that tokens() already folded and filtered
+    processTerm: (t) => t,
+    searchOptions: { boost: Object.fromEntries(weights.map((w) => [fieldOf(w), w])) },
+  });
+  const terms = new Set();
+  ms.addAll(docs.map((d, id) => {
+    const o = { id };
+    for (const [text, w] of d.fields) {
+      const f = fieldOf(w), t = tokens(text);
+      for (const x of t) terms.add(x);
+      o[f] = o[f] ? `${o[f]} ${t.join(" ")}` : t.join(" ");
     }
-  }
-  const n = docs.length || 1, max = Math.log(n + 1);
-  const idf = new Map([...post].map(([t, m]) => [t, Math.max(0.05, Math.min(1, Math.log((n + 1) / (m.size + 1)) / max))]));
-  return { docs, post, idf, sorted: [...post.keys()].sort() };
+    return o;
+  }));
+  return { ms, docs, terms };
 }
 
-function prefixed(ix, p) {
-  let lo = 0, hi = ix.sorted.length;
-  while (lo < hi) { const mid = (lo + hi) >>> 1; ix.sorted[mid] < p ? (lo = mid + 1) : (hi = mid); }
-  const out = [];
-  for (let i = lo; i < ix.sorted.length && ix.sorted[i].startsWith(p) && out.length < 200; i++) out.push(ix.sorted[i]);
-  return out;
-}
-
-/** Damerau-Levenshtein, capped (from tabtabtab) */
+/** Damerau-Levenshtein (adjacent swaps count as one), stopping early past max */
 export function distance(a, b, max = 2) {
   if (Math.abs(a.length - b.length) > max) return max + 1;
-  const m = a.length, n = b.length;
-  if (!m || !n) return m || n;
-  let p2 = new Array(n + 1).fill(0), p = Array.from({ length: n + 1 }, (_, j) => j), c = new Array(n + 1);
-  for (let i = 1; i <= m; i++) {
-    c[0] = i;
-    let low = i;
-    for (let j = 1; j <= n; j++) {
-      c[j] = Math.min(c[j - 1] + 1, p[j] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) c[j] = Math.min(c[j], p2[j - 2] + 1);
-      if (c[j] < low) low = c[j];
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    let best = max + 1;
+    for (let j = 1; j <= b.length; j++) {
+      const c = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      best = Math.min(best, d[i][j]);
     }
-    if (low > max) return max + 1;
-    [p2, p, c] = [p, c, p2];
+    if (best > max) return max + 1;
   }
-  return p[n];
+  return d[a.length][b.length];
 }
 
-/** the nearest known word to a misspelt one (within 1 edit for short words, 2 for longer), or "" */
-function nearest(ix, t) {
-  if (t.length < 4) return "";
-  const max = t.length >= 7 ? 2 : 1;
-  let best = "", bd = max + 1, bdf = 0;
-  for (const k of ix.sorted) {
-    if (Math.abs(k.length - t.length) > max) continue;
-    const d = distance(t, k, max);
-    const df = ix.post.get(k).size; // between equally near words, the commoner one
-    if (d < bd || (d === bd && df > bdf)) { bd = d; best = k; bdf = df; }
+/** the known word nearest a misspelt one (MiniSearch's fuzzy match finds candidates; the closest, then the commonest) */
+function nearest(ix, w) {
+  if (w.length < 4 || /\d/.test(w)) return "";
+  const max = w.length < 7 ? 1 : 2;
+  const seen = new Map();
+  for (const r of ix.ms.search(w, { fuzzy: max, prefix: false })) {
+    for (const t of r.terms) if (!seen.has(t)) seen.set(t, distance(w, t, max));
   }
-  return bd <= max ? best : "";
+  const best = [...seen].filter(([, d]) => d <= max).sort((a, b) => a[1] - b[1]);
+  return best[0]?.[0] || "";
 }
 
 /**
- * Ranked docs for a query: { hits: [{ doc, score, cover }], corrected }.
- * Each query word scores a doc by its best match (exact > prefix), weighted by the field and the word's rarity;
- * docs matching every word come first (cover = share of words matched). A word nothing knows is replaced by the
- * nearest known word and reported as `corrected`.
+ * Ranked docs for a query: { hits: [{ doc, score }], corrected }. Per word: a known word (or an alias) matches
+ * itself exactly; an unknown one as the start of longer words; with neither, the nearest known word, and the query
+ * as corrected comes back in `corrected`. While typing, the last word is always a prefix and never corrected.
+ * Docs with every word come first, then the rest.
  */
 export function find(ix, query, { limit = 60, typing = false } = {}) {
-  let q = tokens(query);
-  if (!q.length) return { hits: [], corrected: "" };
-  let corrected = "";
-  // while typing, the last word is half a word: always a prefix, never corrected
-  const open = typing && !/\s$/.test(query) ? q.length - 1 : -1;
-  q = q.map((t, i) => {
-    if (i === open || ix.post.has(t) || prefixed(ix, t).length) return t;
-    const near = nearest(ix, t);
-    if (near) corrected = corrected || near;
-    return near || t;
+  const words = tokens(query);
+  if (!words.length) return { hits: [], corrected: "" };
+  let fixed = false;
+  const parts = words.map((w, i) => {
+    if (typing && i === words.length - 1) return { w, prefix: true };
+    if (ix.terms.has(w) || aliasOf.has(w)) return { w, prefix: false };
+    for (const t of ix.terms) if (t.startsWith(w)) return { w, prefix: true };
+    const n = nearest(ix, w);
+    if (n) { fixed = true; return { w: n, prefix: false }; }
+    return { w, prefix: false };
   });
-  if (corrected) corrected = q.join(" ");
-  const score = new Map(); // doc -> { s, n }
-  for (const [i, qt] of q.entries()) {
-    const best = new Map();
-    // a known word matches as itself ("jul" isn't "julian"); an unknown one, or the word being typed, as the start
-    // of longer words ("molde…")
-    for (const t of ix.post.has(qt) && i !== open ? [qt] : prefixed(ix, qt)) {
-      const bonus = t === qt ? 1 : t.length - qt.length <= 3 ? 0.6 : 0.35;
-      const idf = ix.idf.get(t) || 0.5;
-      for (const [d, w] of ix.post.get(t) || []) {
-        const s = bonus * idf * w;
-        if ((best.get(d) || 0) < s) best.set(d, s);
-      }
+  const q = (combineWith) => ({
+    combineWith,
+    queries: parts.map((p) => ({ combineWith: "OR", prefix: p.prefix, queries: [p.w, ...(aliasOf.get(p.w) || [])] })),
+  });
+  const hits = [], have = new Set();
+  for (const how of ["AND", "OR"]) {
+    for (const r of ix.ms.search(q(how))) {
+      if (have.has(r.id)) continue;
+      have.add(r.id);
+      hits.push({ doc: ix.docs[r.id], score: r.score });
+      if (hits.length >= limit) break;
     }
-    for (const [d, s] of best) {
-      const cur = score.get(d) || { s: 0, n: 0 };
-      cur.s += s;
-      cur.n++;
-      score.set(d, cur);
-    }
+    if (hits.length >= limit) break;
   }
-  const hits = [...score].map(([d, { s, n }]) => ({ doc: ix.docs[d], cover: n / q.length, score: s * (n / q.length) ** 2 }))
-    .sort((a, b) => b.cover - a.cover || b.score - a.score)
-    .slice(0, limit);
-  return { hits, corrected };
+  return { hits, corrected: fixed ? parts.map((p) => p.w).join(" ") : "" };
 }

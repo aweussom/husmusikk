@@ -502,7 +502,7 @@ function index(pageCards) {
   ixAt = Date.now();
   ixDirty = false;
   ixCards = pageCards.length;
-  log(`search index: ${docs.length} entries (${songs.size} songs, ${kept.size} checked lists), ${ix.post.size} words, ${Date.now() - t0} ms`);
+  log(`search index: ${docs.length} entries (${songs.size} songs, ${kept.size} checked lists), ${ix.terms.size} words, ${Date.now() - t0} ms`);
   return ix;
 }
 
