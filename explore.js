@@ -135,7 +135,7 @@ export async function loadSeed() {
   try {
     let n = 0;
     for (const [k, v] of Object.entries(await seed.read())) if (!found.has(k)) { found.set(k, v); n++; }
-    if (n) { ixDirty = true; log(`seed: ${n} verified songs added from seed/found.json.gz`); }
+    if (n) log(`seed: ${n} verified songs added from seed/found.json.gz`);
   } catch (e) { log(`seed: ${e.message}`); }
 }
 const saveFound = (k, v) => db.put("found", k, v);
@@ -222,7 +222,7 @@ async function lookUp(t, job = null) {
       }
     }
     found.set(k, { s, at: Date.now() });
-    ixDirty = true;
+    if (s && ix) putSong(s);
     saveFound(k, found.get(k));
     return s;
   } catch (e) {
@@ -285,7 +285,7 @@ function startJob(id, bg = false) {
       db.put("lists", id, { ...v, pending: false });
       loadKept();
       kept.set(id, v);
-      ixDirty = true;
+      if (ix) putList(v);
       loadCovers();
       covers.set(id, { arts: v.arts?.length === 4 ? v.arts : null, at: j.at });
       db.put("covers", id, covers.get(id));
@@ -445,7 +445,8 @@ export function mix(pools, seed) {
 // ---------------------------------------------------------------- the Pi's own search
 // An index (search.js) over what the Pi has seen: verified songs, checked Apple playlists, the playlist and album
 // cards on the pages, the genres. A song also carries the names of the playlists it's on, so "jul" or "chill"
-// finds songs whose titles don't say so. Rebuilt when something new has come in (at most once a minute).
+// finds songs whose titles don't say so. Built once at start, a few hundred docs at a time so requests and streams
+// go on meanwhile; after that each new song or checked list is put in as it comes (search.js put), never rebuilt.
 let kept = null; // pl.… -> the kept playlist (as served)
 function loadKept() {
   if (kept) return;
@@ -453,56 +454,74 @@ function loadKept() {
   for (const [id, v] of db.all("lists")) kept.set(id, v);
 }
 
-let ix = null, ixAt = 0, ixDirty = true, ixCards = 0;
+let ix = null;
+const inList = new Map(); // song id -> titles of the checked lists it's on
+const artists = new Map(); // artistId -> { name, n }: the first credited artist of every verified song, counted
+const cardKeys = new Set(); // the page cards already in
 const famName = Object.fromEntries(FAMILIES.map((f) => [f.id, f.name]));
 
-/** pageCards: [{ card, context }] from the pages the server has answered (home, genres) */
-function index(pageCards) {
-  if (ix && !(ixDirty || pageCards.length !== ixCards) ) return ix;
-  if (ix && Date.now() - ixAt < 5 * 60e3) return ix; // a rebuild takes ~1.3 s on the Pi; typing shouldn't wait for it
-  const t0 = Date.now();
-  loadFound();
-  loadKept();
-  const docs = [], inList = new Map(), songs = new Map();
-  for (const v of kept.values()) {
-    docs.push({ kind: "playlist", item: { id: v.id, kind: "playlist", title: v.title, sub: v.sub, art: v.art, arts: v.arts },
-      fields: [[v.title, 3], [v.sub, 1.5], [(v.info || "").slice(0, 300), 0.5]] });
-    for (const s of v.songs || []) {
-      songs.set(s.id, s);
-      if (!inList.has(s.id)) inList.set(s.id, new Set());
-      inList.get(s.id).add(v.title);
-    }
-  }
-  for (const { s } of found.values()) if (s) songs.set(s.id, s);
-  for (const s of songs.values()) {
-    docs.push({ kind: "song", item: s, fields: [[s.title, 3], [s.artist, 2], [s.album, 1], [[...(inList.get(s.id) || [])].join(" "), 0.4]] });
-  }
-  // artists: the first credited artist of every verified song (the one its artistId belongs to), counted
-  const artists = new Map();
-  for (const s of songs.values()) {
-    if (!s.artistId) continue;
+function putSong(s) {
+  if (!s?.id) return;
+  const key = `s:${s.id}`;
+  if (!ix.docs.has(key) && s.artistId) {
     const a = artists.get(s.artistId) || { name: s.artist.split(", ")[0], n: 0 };
     a.n++;
     artists.set(s.artistId, a);
-  }
-  for (const [id, a] of artists) {
     // n (verified songs on the Pi) only ranks; it says nothing about how many songs the artist has
-    docs.push({ kind: "artist", item: { kind: "artist", id, title: a.name, sub: "Artist", art: "", n: a.n }, fields: [[a.name, 4]] });
+    S.put(ix, { key: `a:${s.artistId}`, kind: "artist", item: { kind: "artist", id: s.artistId, title: a.name, sub: "Artist", art: "", n: a.n }, fields: [[a.name, 4]] });
   }
-  const seen = new Set(kept.keys());
-  for (const { card, context } of pageCards) {
-    if (seen.has(card.id) || !["playlist", "album", "single"].includes(card.kind)) continue;
-    seen.add(card.id);
-    docs.push({ kind: card.kind === "playlist" ? "playlist" : "album", item: card, fields: [[card.title, 3], [card.sub, 1.2], [context, 0.5]] });
+  S.put(ix, { key, kind: "song", item: s, fields: [[s.title, 3], [s.artist, 2], [s.album, 1], [[...(inList.get(s.id) || [])].join(" "), 0.4]] });
+}
+function putList(v, songsToo = true) {
+  S.put(ix, { key: `p:${v.id}`, kind: "playlist", item: { id: v.id, kind: "playlist", title: v.title, sub: v.sub, art: v.art, arts: v.arts },
+    fields: [[v.title, 3], [v.sub, 1.5], [(v.info || "").slice(0, 300), 0.5]] });
+  for (const s of v.songs || []) {
+    if (!inList.has(s.id)) inList.set(s.id, new Set());
+    const had = inList.get(s.id).has(v.title);
+    inList.get(s.id).add(v.title);
+    if (songsToo && (!had || !ix.docs.has(`s:${s.id}`))) putSong(s);
   }
+}
+
+/** the whole index once, at start; yields every 300 docs */
+async function buildIndex() {
+  const t0 = Date.now();
+  loadFound();
+  loadKept();
+  ix = S.create();
   for (const g of Object.values(GENRES)) {
-    docs.push({ kind: "genre", item: { kind: "genre", id: g.id, title: g.label, sub: famName[g.family] }, fields: [[g.label, 4], [famName[g.family], 1.5], [g.yt || "", 2]] });
+    S.put(ix, { key: `g:${g.id}`, kind: "genre", item: { kind: "genre", id: g.id, title: g.label, sub: famName[g.family] }, fields: [[g.label, 4], [famName[g.family], 1.5], [g.yt || "", 2]] });
   }
-  ix = S.build(docs);
-  ixAt = Date.now();
-  ixDirty = false;
-  ixCards = pageCards.length;
-  log(`search index: ${docs.length} entries (${songs.size} songs, ${kept.size} checked lists), ${ix.terms.size} words, ${Date.now() - t0} ms`);
+  let n = 0;
+  const breathe = () => ++n % 300 ? null : new Promise((r) => setTimeout(r, 0));
+  const songs = new Map();
+  for (const v of [...kept.values()]) {
+    putList(v, false);
+    for (const s of v.songs || []) songs.set(s.id, s);
+    await breathe();
+  }
+  for (const { s } of [...found.values()]) if (s) songs.set(s.id, s);
+  for (const s of songs.values()) {
+    putSong(s);
+    await breathe();
+  }
+  log(`search index: ${ix.docs.size} entries (${songs.size} songs, ${kept.size} checked lists), ${ix.terms.size} words, ${Date.now() - t0} ms, in steps`);
+}
+/** start building the index (main.js, after the seed); searches meanwhile see what's in so far */
+export function startIndex() {
+  if (!ix) buildIndex().catch((e) => log(`search index: ${e.message}`));
+}
+
+/** pageCards: [{ card, context }] from the pages the server has answered (home, genres) */
+function index(pageCards) {
+  startIndex();
+  for (const { card, context } of pageCards) {
+    if (cardKeys.has(card.id) || !["playlist", "album", "single"].includes(card.kind)) continue;
+    cardKeys.add(card.id);
+    if (kept?.has(card.id)) continue;
+    S.put(ix, { key: card.kind === "playlist" ? `p:${card.id}` : `c:${card.id}`, kind: card.kind === "playlist" ? "playlist" : "album",
+      item: card, fields: [[card.title, 3], [card.sub, 1.2], [context, 0.5]] });
+  }
   return ix;
 }
 

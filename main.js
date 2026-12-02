@@ -40,6 +40,7 @@ await Deno.mkdir(STATE, { recursive: true });
 yt.config.stateFile = `${STATE}/visitor.json`;
 ex.setStateDir(STATE);
 await ex.loadSeed(); // songs verified elsewhere (seed/found.json.gz in the repo), so they aren't searched again
+ex.startIndex(); // the search index, built in steps while the server answers
 ex.setBudget(Number(env("TT_CRAWL_PER_DAY", "0"))); // 0: no daily cap (the owner, 2026-12-01: deal with it if it becomes a problem)
 // the first sign of a wall stops the background for a day, and is mailed to the owner (notify.js, Brevo)
 yt.config.onWall = (why) => {

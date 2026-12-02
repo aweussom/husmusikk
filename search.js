@@ -36,30 +36,45 @@ const ALIASES = [
 const aliasOf = new Map();
 for (const g of ALIASES) for (const t of g) aliasOf.set(t, [...new Set([...(aliasOf.get(t) || []), ...g.filter((x) => x !== t)])]);
 
+const fieldOf = (w) => `w${String(w).replace(".", "_")}`;
+/** the field weights explore.js uses; a doc with another weight needs its own create() */
+export const WEIGHTS = [0.4, 0.5, 1, 1.2, 1.5, 2, 3, 4];
+
 /**
- * The index. Each distinct field weight is a MiniSearch field boosted by that weight (a title at 3, an artist at 2,
- * the lists a song is on at 0.4); `terms` is every indexed word, for the exact/prefix/correct decision in find().
+ * An empty index. Each field weight is a MiniSearch field boosted by that weight (a title at 3, an artist at 2, the
+ * lists a song is on at 0.4); `docs` maps a doc's key to the doc; `terms` is every indexed word, for the
+ * exact/prefix/correct decision in find(). Grown one doc at a time (put), so nothing is ever rebuilt whole: a
+ * rebuild of ~150k docs took 16 s on a Pi 4 and held up every request meanwhile.
  */
-export function build(docs) {
-  const fieldOf = (w) => `w${String(w).replace(".", "_")}`;
-  const weights = [...new Set(docs.flatMap((d) => d.fields.map((f) => f[1])))];
+export function create(weights = WEIGHTS) {
   const ms = new MiniSearch({
     fields: weights.map(fieldOf),
     tokenize: (s) => s.split(" ").filter(Boolean), // given text that tokens() already folded and filtered
     processTerm: (t) => t,
     searchOptions: { boost: Object.fromEntries(weights.map((w) => [fieldOf(w), w])) },
   });
-  const terms = new Set();
-  ms.addAll(docs.map((d, id) => {
-    const o = { id };
-    for (const [text, w] of d.fields) {
-      const f = fieldOf(w), t = tokens(text);
-      for (const x of t) terms.add(x);
-      o[f] = o[f] ? `${o[f]} ${t.join(" ")}` : t.join(" ");
-    }
-    return o;
-  }));
-  return { ms, docs, terms };
+  return { ms, docs: new Map(), terms: new Set(), fields: new Set(weights.map(fieldOf)) };
+}
+
+/** add a doc ({ key, kind, item, fields }), or replace the one with the same key */
+export function put(ix, doc) {
+  const o = { id: doc.key };
+  for (const [text, w] of doc.fields) {
+    const f = fieldOf(w), t = tokens(text);
+    if (!ix.fields.has(f)) throw new Error(`search: no field for weight ${w}`);
+    for (const x of t) ix.terms.add(x);
+    o[f] = o[f] ? `${o[f]} ${t.join(" ")}` : t.join(" ");
+  }
+  if (ix.docs.has(doc.key)) ix.ms.discard(doc.key);
+  ix.docs.set(doc.key, doc);
+  ix.ms.add(o);
+}
+
+/** an index of these docs at once (the tests); a doc without a key gets its position */
+export function build(docs) {
+  const ix = create([...new Set(docs.flatMap((d) => d.fields.map((f) => f[1])))]);
+  docs.forEach((d, i) => put(ix, d.key === undefined ? { ...d, key: i } : d));
+  return ix;
 }
 
 /** Damerau-Levenshtein (adjacent swaps count as one), stopping early past max */
@@ -119,7 +134,7 @@ export function find(ix, query, { limit = 60, typing = false } = {}) {
     for (const r of ix.ms.search(q(how))) {
       if (have.has(r.id)) continue;
       have.add(r.id);
-      hits.push({ doc: ix.docs[r.id], score: r.score });
+      hits.push({ doc: ix.docs.get(r.id), score: r.score });
       if (hits.length >= limit) break;
     }
     if (hits.length >= limit) break;

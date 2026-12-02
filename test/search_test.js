@@ -76,3 +76,16 @@ test("nothing for nothing", () => {
   assert.deepEqual(S.find(ix, "").hits, []);
   assert.deepEqual(S.find(ix, "zzzzqqq").hits, []);
 });
+
+test("put: an index grows one doc at a time, and a doc with the same key replaces the old one", () => {
+  const ix2 = S.create();
+  S.put(ix2, { key: "s:x", kind: "song", item: { id: "x" }, fields: [["Redder julen", 3], ["McMartii", 2], ["", 0.4]] });
+  assert.deepEqual(S.find(ix2, "julen").hits.map((h) => h.doc.item.id), ["x"]);
+  S.put(ix2, { key: "s:y", kind: "song", item: { id: "y" }, fields: [["Silver Bells", 3], ["Bing Crosby", 2], ["", 0.4]] });
+  assert.deepEqual(S.find(ix2, "bells").hits.map((h) => h.doc.item.id), ["y"]);
+  // the song turns up on a Christmas list: put again with the list's title
+  S.put(ix2, { key: "s:y", kind: "song", item: { id: "y" }, fields: [["Silver Bells", 3], ["Bing Crosby", 2], ["Essential Christmas", 0.4]] });
+  assert.deepEqual(S.find(ix2, "christmas").hits.map((h) => h.doc.item.id), ["y"]);
+  assert.equal(S.find(ix2, "bells").hits.length, 1);
+  assert.throws(() => S.put(ix2, { key: "z", kind: "song", item: {}, fields: [["x", 7]] }));
+});
