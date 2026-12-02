@@ -52,20 +52,30 @@ export function create(weights = WEIGHTS) {
     tokenize: (s) => s.split(" ").filter(Boolean), // given text that tokens() already folded and filtered
     processTerm: (t) => t,
     searchOptions: { boost: Object.fromEntries(weights.map((w) => [fieldOf(w), w])) },
+    // put() replaces with remove(), which leaves nothing behind; MiniSearch's vacuum (after discard()) runs in
+    // batches between our adds, and an add in the middle broke its walk of the tree (a crash, 2026-12-02)
+    autoVacuum: false,
   });
   return { ms, docs: new Map(), terms: new Set(), fields: new Set(weights.map(fieldOf)) };
 }
 
-/** add a doc ({ key, kind, item, fields }), or replace the one with the same key */
-export function put(ix, doc) {
+/** what MiniSearch gets for a doc: one folded text per weight field (the same doc always gives the same) */
+function fieldsOf(ix, doc) {
   const o = { id: doc.key };
   for (const [text, w] of doc.fields) {
     const f = fieldOf(w), t = tokens(text);
     if (!ix.fields.has(f)) throw new Error(`search: no field for weight ${w}`);
-    for (const x of t) ix.terms.add(x);
     o[f] = o[f] ? `${o[f]} ${t.join(" ")}` : t.join(" ");
   }
-  if (ix.docs.has(doc.key)) ix.ms.discard(doc.key);
+  return o;
+}
+
+/** add a doc ({ key, kind, item, fields }), or replace the one with the same key */
+export function put(ix, doc) {
+  const o = fieldsOf(ix, doc);
+  for (const f of ix.fields) for (const x of (o[f] || "").split(" ")) if (x) ix.terms.add(x);
+  const old = ix.docs.get(doc.key);
+  if (old) ix.ms.remove(fieldsOf(ix, old)); // remove() needs exactly what was added; fieldsOf gives it again
   ix.docs.set(doc.key, doc);
   ix.ms.add(o);
 }
