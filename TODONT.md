@@ -144,3 +144,12 @@ DNS challenge at DuckDNS (`deploy/Dockerfile.caddy`, `TT_ACME_DNS`), and port 84
 `https://tommytube.duckdns.org:8443`. Obtained at the first try. (Also tripped on: the port 80 rule pointed at
 172.17.162.2 instead of 172.16.172.2.) Cloudflare Tunnel would avoid the port in the address but needs a domain on
 Cloudflare and puts a third party in the audio path; not needed while 8443 works.
+
+## MiniSearch's `discard()` (or `replace()`) for an index that keeps growing
+
+**Verdict: crashed the server (2026-12-02).** `discard` only marks a document; MiniSearch then vacuums the index in
+the background, in batches with pauses between. The walk adds a verified song about once a second, and an add
+between two batches broke the vacuum's walk of the tree: `TypeError: Cannot read properties of undefined (reading
+'keys')` in `TreeIterator.dive`, uncaught, so the container restarted in a loop until the fix. Instead: `remove()`
+with exactly the fields that were added (search.js recomputes them from the stored doc), which leaves nothing to
+vacuum, and `autoVacuum: false`.

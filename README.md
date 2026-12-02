@@ -219,6 +219,8 @@ Times are Europe/Oslo, from the commits.
 - **2026-12-01 22:30** — Renamed from Husmusikk to TommyTube, after its address (`tommytube.duckdns.org`).
 - **2026-12-01 23:15** — Live on the internet: a Pi 4 at home in Docker, a real certificate, sign-in with Google for
   the family; phones reach the house directly instead of through Tailscale's relays.
+- **2026-12-02 20:45** — Search is fast again (tens of ms, not 16 s now and then): the Pi's index grows song by song
+  instead of being rebuilt whole, and the suggestions while typing are back.
 
 ## License
 
