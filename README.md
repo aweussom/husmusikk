@@ -43,6 +43,15 @@ address, and a Google account to make a sign-in client with. `compose.yaml` runs
   would be a free YouTube proxy for anyone.
 - **tommytube**: the server, as the host's user (uid 1000); its state in `state/tommytube.db`.
 
+The ports, so the numbers below don't confuse:
+
+| Port | Where | What |
+|---|---|---|
+| 443 (and 80) | the machine | Caddy: HTTPS (and HTTP, for Let's Encrypt and a redirect) |
+| 443, or e.g. 8443 | the router, from outside | forwarded to the machine's 443; 8443 when the ISP blocks 443 |
+| 8443 | the machine, optional | Caddy again (`TT_HTTPS_LAN_BIND`), when home DNS points the name straight at the machine |
+| 8796 | inside Docker | the server itself; only Caddy talks to it |
+
 1. **Docker** on the machine: `curl -fsSL https://get.docker.com | sh`, then `sudo usermod -aG docker $USER`.
 2. **A name for your home address**: your own domain, or a free one at [DuckDNS](https://www.duckdns.org) kept up
    to date by your router or a small script.
@@ -104,7 +113,8 @@ moved to Docker.
    `/etc/tommytube.env` (root-only), which the unit reads.
 3. **HTTPS on your tailnet only**: `sudo tailscale serve --bg --https=8444 http://127.0.0.1:8796`, then
    `https://<machine>.<tailnet>.ts.net:8444` on phones with the Tailscale app and **Use Tailscale DNS** on.
-   `TT_LAN_PORT=8444` also serves plain HTTP on the home network, for a kiosk.
+   `TT_LAN_PORT=8444` also serves plain HTTP on the home network, for a kiosk. (8444 is just a free port: 443
+   and 8443 were taken by another app's Funnel on the first Pi. It has nothing to do with Docker's 8443.)
 
 `deploy/deploy.sh` does all three over ssh: `TT_DEPLOY_HOST=my-pi deploy/deploy.sh --install` the first time,
 without `--install` later. If a phone can't open the address: switch Tailscale off and on in its app; a
