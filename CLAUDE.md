@@ -32,9 +32,16 @@ Read `TODONT.md` before proposing anything structural.
 - `seed.js` + `seed/found.json.gz`: **the seed**, songs this Pi verified on YouTube Music (only hits, keyed like
   the database's `found`), shipped in the repo so a new installation doesn't search them again from its own address.
   Read at start (`explore.loadSeed`, never overrides the server's own lookups). **Refresh it now and then** (not every
-  commit: it's ~2 MB at 14k songs, maybe ~14 MB at 100k, and each refresh stays in git history):
-  `deploy/deploy.sh`, then on the Pi `cd ~/tommytube && ~/.deno/bin/deno run --allow-read=. --allow-write=./seed,./state seed.js`,
-  then `scp radio-ai-9:tommytube/seed/found.json.gz seed/` and commit. Documented only here (the owner's wish).
+  commit: 7.8 MB at 65k songs, ~13 MB expected at ~115k, and each refresh stays in git history). From the
+  development machine, in a one-off container on 9c98 (the running server keeps going; SQLite WAL lets both read),
+  writing to /tmp so the Pi's git tree stays clean for `git pull`:
+  ```sh
+  ssh 172.16.172.2 'mkdir -p /tmp/ttseed && cd ~/tommytube && docker compose run --rm --no-deps -T \
+    -v /tmp/ttseed:/app/seed tommytube deno run --allow-read=. --allow-write=./seed,./state seed.js'
+  scp 172.16.172.2:/tmp/ttseed/found.json.gz seed/ && ssh 172.16.172.2 rm -rf /tmp/ttseed
+  ```
+  then commit. (Not `docker compose exec`: `seed/` is in the image, not on the volume, and `/app` isn't the
+  container user's.) Documented only here (the owner's wish).
 - `notify.js`: mail to the owner by **nodemailer** over SMTP (Gmail by default; `deno task alert-test`); does nothing unless configured.
 - `check.js`: the live check. Run it on the Pi after any change to `yt.js` or `music.js`.
 
