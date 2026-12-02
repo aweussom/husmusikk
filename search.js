@@ -118,7 +118,7 @@ function nearest(ix, w) {
 }
 
 /**
- * Ranked docs for a query: { hits: [{ doc, score }], corrected }. Per word: a known word (or an alias) matches
+ * Ranked docs for a query: { hits: [{ doc, score, cover }], corrected }. Per word: a known word (or an alias) matches
  * itself exactly; an unknown one as the start of longer words; with neither, the nearest known word, and the query
  * as corrected comes back in `corrected`. While typing, the last word is always a prefix and never corrected.
  * Docs with every word come first, then the rest.
@@ -139,12 +139,15 @@ export function find(ix, query, { limit = 60, typing = false } = {}) {
     combineWith,
     queries: parts.map((p) => ({ combineWith: "OR", prefix: p.prefix, queries: [p.w, ...(aliasOf.get(p.w) || [])] })),
   });
+  // cover: the share of the query's words a doc has (1 = all); suggestions and the search page's own hits need 1
+  const wordsOf = parts.map((p) => [p.w, ...(aliasOf.get(p.w) || [])]);
+  const cover = (r) => wordsOf.filter((ws) => ws.some((w) => r.queryTerms.includes(w))).length / parts.length;
   const hits = [], have = new Set();
   for (const how of ["AND", "OR"]) {
     for (const r of ix.ms.search(q(how))) {
       if (have.has(r.id)) continue;
       have.add(r.id);
-      hits.push({ doc: ix.docs.get(r.id), score: r.score });
+      hits.push({ doc: ix.docs.get(r.id), score: r.score, cover: how === "AND" ? 1 : cover(r) });
       if (hits.length >= limit) break;
     }
     if (hits.length >= limit) break;

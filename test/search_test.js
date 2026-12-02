@@ -89,3 +89,12 @@ test("put: an index grows one doc at a time, and a doc with the same key replace
   assert.equal(S.find(ix2, "bells").hits.length, 1);
   assert.throws(() => S.put(ix2, { key: "z", kind: "song", item: {}, fields: [["x", 7]] }));
 });
+
+test("cover: 1 when a doc has every word (suggestions and the search page rely on it), less when only some", () => {
+  const r = S.find(ix, "sigrid moldestad");
+  assert.equal(r.hits[0].doc.item.id, "a");
+  assert.equal(r.hits[0].cover, 1);
+  const some = S.find(ix, "sigrid bells").hits;
+  assert.ok(some.length >= 2 && some.every((h) => h.cover === 0.5));
+  assert.equal(S.find(ix, "sigrid molde", { typing: true }).hits[0].cover, 1);
+});
