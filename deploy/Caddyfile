@@ -51,3 +51,7 @@
 		}
 	}
 }
+
+# Other sites behind the same sign-in (e.g. a karaoke player on another machine at home): one file each in
+# deploy/sites/*.caddy (not in git; deploy/sites/example.caddy.txt shows how). Needs TT_COOKIE_DOMAIN in .env.
+import /etc/caddy/sites/*.caddy

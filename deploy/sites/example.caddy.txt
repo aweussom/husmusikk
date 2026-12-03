@@ -1,0 +1,32 @@
+# Another site behind TommyTube's sign-in: copy to <name>.caddy here (not in git) and `docker compose restart caddy`.
+# The name must point here (DuckDNS: any name under yours does, and TT_ACME_DNS gets its certificate too).
+# .env: TT_COOKIE_DOMAIN=music.example.org and TT_REDIRECT_DOMAINS=.music.example.org:8443 (one sign-in for all).
+# Only the people in allowed-emails.txt get in. The app behind gets X-Auth-Request-Email, set here and never from
+# the browser; it should trust it only from this machine's address.
+karaoke.music.example.org {
+	request_header -X-Auth-Request-Email
+
+	handle /oauth2/* {
+		reverse_proxy oauth2-proxy:4180 {
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-Uri {uri}
+		}
+	}
+
+	handle {
+		forward_auth oauth2-proxy:4180 {
+			uri /oauth2/auth
+			header_up X-Real-IP {remote_host}
+			copy_headers X-Auth-Request-Email
+			@signedOut status 401
+			handle_response @signedOut {
+				# back here after Google, by the sign-in on TT_SITE (the only callback Google knows)
+				redir /oauth2/sign_in?rd=https://{hostport}{uri}
+			}
+		}
+		# a machine on the home network; a 502 when it's off
+		reverse_proxy 192.168.1.20:8794 {
+			flush_interval -1
+		}
+	}
+}
