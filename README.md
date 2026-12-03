@@ -133,6 +133,7 @@ without `--install` later. If a phone can't open the address: switch Tailscale o
 | `TT_SITE`, `TT_PUBLIC_URL`, `TT_GOOGLE_CLIENT_ID`, `TT_GOOGLE_CLIENT_SECRET`, `TT_COOKIE_SECRET` | (none) | Caddy and oauth2-proxy (above) |
 | `TT_ACME_DNS` | (none) | the certificate by DNS challenge, e.g. `acme_dns duckdns <token>` |
 | `TT_HTTP_BIND`, `TT_HTTPS_BIND`, `TT_HTTPS_LAN_BIND` | `80`, `443`, `127.0.0.1:8443` | Caddy's ports on the host |
+| `TT_COOKIE_DOMAIN`, `TT_REDIRECT_DOMAINS` | (none) | one sign-in for other sites under the name (`deploy/sites/example.caddy.txt`), e.g. `music.example.org` and `.music.example.org:8443` |
 | `TT_UID`, `TT_GID` | `1000` | the user the server runs as (owner of `./state`) |
 | `TT_CRAWL` | `on` | `off`: no crawl of the genre pages (a second installation at the same home address) |
 | `TT_STATE` | `./state` | `tommytube.db`: visitor identity, verified songs, checked playlists, covers, pages |
@@ -221,6 +222,8 @@ Times are Europe/Oslo, from the commits.
   the family; phones reach the house directly instead of through Tailscale's relays.
 - **2026-12-02 20:45** — Search is fast again (tens of ms, not 16 s now and then): the Pi's index grows song by song
   instead of being rebuilt whole, and the suggestions while typing are back.
+- **2026-12-03 10:05** — A second site behind the same sign-in: `karaoke.`, a karaoke player on another machine at
+  home, for a son's new band; one Google sign-in for both.
 
 ## License
 

@@ -21,7 +21,7 @@ karaoke.music.example.org {
 			@signedOut status 401
 			handle_response @signedOut {
 				# back here after Google, by the sign-in on TT_SITE (the only callback Google knows)
-				redir /oauth2/sign_in?rd=https://{hostport}{uri}
+				redir * /oauth2/sign_in?rd=https://{hostport}{uri}
 			}
 		}
 		# a machine on the home network; a 502 when it's off
