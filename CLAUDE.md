@@ -83,7 +83,15 @@ Read `TODONT.md` before proposing anything structural.
   `forward_auth` asks oauth2-proxy first; `/api/*` and `/stream/*` are never served signed out, or the house
   becomes an open YouTube proxy. The page's own files stay open (public repo; a Home Screen app installs and its
   offline copy starts). The app trusts `X-Auth-Request-Email` only because Caddy strips it from requests and sets
-  it from oauth2-proxy. `sw.js` never treats `/oauth2/*` or a redirected answer as the page. 
+  it from oauth2-proxy. `sw.js` never treats `/oauth2/*` or a redirected answer as the page.
+- **Other sites behind the same sign-in** (2026-12-03): `deploy/sites/*.caddy` on the Pi (not in git;
+  `example.caddy.txt` shows how), one cookie for all (`TT_COOKIE_DOMAIN`, `TT_REDIRECT_DOMAINS` in `.env`).
+  Now: `karaoke.tommytube.duckdns.org:8443` → the Kassegitar-Hero player (`python/i-want-akustisk-karaoke`,
+  `spiller.py`) on the workstation, `172.16.172.4:8794`; it answers only 172.16.172.2 and gets `X-Auth-Request-Email`.
+  **`allowed-emails.txt` is also the list of who may edit karaoke songs** (from a PC; phones and tablets only play):
+  the player has no list of its own (the owner: one file to keep). A 502 there means the workstation is off.
+  In a site file, `redir * /path`, never `redir /path` (a bare path is a matcher; that kept Caddy down a minute).
+
 ## When YouTube breaks it
 
 1. `deno task check` on the Pi says which step fails.
