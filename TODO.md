@@ -87,7 +87,18 @@
 - **Music videos on albums**: some album tracks are the music video's id (OMV, e.g. "Take on Me"
   `djV11Xbc914`), so they play the video's sound (intros, endings). YouTube Music swaps in the song's own
   recording (ATV); find where its `next` answer names the counterpart and use that.
-- **Lyrics** from LRCLIB (TubeHaus `music_lyrics` + the page's synced view), ported when wanted.
+- **Lyrics, karaoke style** (the owner, 2026-12-05: "Putt i TODO"). Two steps:
+  1. **Lines from LRCLIB** (lrclib.net: free, no key, `/api/get` by artist, title, album, length). Looked up the
+     first time a song plays, kept in the database (a miss too), shown in time with the song. The view is ready in
+     `i-want-nyhetene-pa-nordnorsk` `src/nyhetene/radio/static/jukebox.html` (`loadLyrics` / `tickLyrics`: the line
+     now with its words lit, the next one dimmed, vanilla JS), and its JSON (lines with start, end, words) from
+     `radio/lyrics.py`. We have clean title, artist and length, so none of TubeHaus' title cleaning (`lyrics.py`).
+     Tried 2026-12-05: Summer in the City, Tennessee Whiskey, Kontroll på kontinentet all synced; Sigrid Moldestad's
+     "Vise til ein vill fugl" not there. LRCLIB's timing is per line, no word times in any hit.
+  2. **Words lit one by one** (later, only for songs in use): LRCLIB's text as the reference for
+     `C:\develweussom\python\extract-lyrics-and-timing` (OpenRouter `mai-transcribe`, ~5 s, ~$0.005 a song, or
+     free on the 5090). All ~109k songs would be ~$550, so per song on request, from the workstation.
+  Ties in with "Karaoke for the Sing lists" above and the Kassegitar-Hero player (`karaoke.` site).
 - **Long playlists**: only the first page (~100) of a playlist is read; continuations not followed.
 - **Disk cache for liked songs** on the Pi: a song played often fetched once (and works when YouTube walls).
 - **SABR fallback** only if the side-door clients (VISIONOS, IOS_PRODUCER, ANDROID_VR) all close. TubeHaus'
