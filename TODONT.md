@@ -153,3 +153,16 @@ between two batches broke the vacuum's walk of the tree: `TypeError: Cannot read
 'keys')` in `TreeIterator.dive`, uncaught, so the container restarted in a loop until the fix. Instead: `remove()`
 with exactly the fields that were added (search.js recomputes them from the stored doc), which leaves nothing to
 vacuum, and `autoVacuum: false`.
+
+## Following TubeHaus' SABR, captions and slow-connection changes
+
+- **Tried:** reading TubeHaus' server changes from 2026-12-01 to 12-05 (55 commits, the server split into
+  `server/parts/`, watch issues #1–#3) for anything `yt.js` / `/stream` should take over.
+- **Verdict:** nothing to port (2026-12-05). The parts `yt.js` comes from are unchanged: the player clients and
+  their versions (`ENG_PLAYERS`, `MUSIC_CLIENT`), `it_call`, the visitor, `googlevideo.py`'s Range handling.
+- **Why not:** the rest is for video, not songs. SABR (`sabr.mjs`): we play plain audio files. Captions from
+  ANDROID_VR: we have none. `yt_region` (US for countries YouTube doesn't serve): Norway is served. The slow-connection
+  switch and the mid-stream resume (#286) are for long videos over WARP; a song is 3–10 MB and arrives in ~0.4 s with
+  a Range, our `/stream` passes each piece on as it comes (`up.body`), and the player asks again with a Range if one
+  is cut. No `stream` errors in the server's log in the 72 hours before. The bot-check pause (#184) we already have
+  in a stricter form: the first wall stops all background work for 24 h.
