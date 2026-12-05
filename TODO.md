@@ -96,7 +96,7 @@
      Tried 2026-12-05: Summer in the City, Tennessee Whiskey, Kontroll på kontinentet all synced; Sigrid Moldestad's
      "Vise til ein vill fugl" not there. LRCLIB's timing is per line, no word times in any hit.
   2. **Words lit one by one** (later, only for songs in use): LRCLIB's text as the reference for
-     `C:\develweussom\python\extract-lyrics-and-timing` (OpenRouter `mai-transcribe`, ~5 s, ~$0.005 a song, or
+     `python/extract-lyrics-and-timing` (OpenRouter `mai-transcribe`, ~5 s, ~$0.005 a song, or
      free on the 5090). All ~109k songs would be ~$550, so per song on request, from the workstation.
   Ties in with "Karaoke for the Sing lists" above and the Kassegitar-Hero player (`karaoke.` site).
 - **Long playlists**: only the first page (~100) of a playlist is read; continuations not followed.
